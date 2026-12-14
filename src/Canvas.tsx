@@ -31,6 +31,7 @@ import {
 import flowCSS from '@xyflow/react/dist/style.css'
 import canvasCSS from './canvas.css'
 import type { Card, Plan } from './planner.ts'
+import { impactRole, linkRole, type Impact } from './impact.ts'
 
 type Positions = Record<string, XYPosition>
 type Status = 'ready' | 'blocked' | 'draft' | 'approved' | 'stale'
@@ -38,6 +39,7 @@ type Props = {
   plan: Plan
   zh: boolean
   selected?: string
+  impact?: Impact
   panelOpen: boolean
   positions: Positions
   statuses: Record<string, Status>
@@ -54,6 +56,12 @@ const statusText = {
   approved: ['Approved', '已确认'],
   stale: ['Recheck', '需复核'],
 }
+const impactText = {
+  root: ['Origin', '起点'],
+  direct: ['Direct', '直接影响'],
+  indirect: ['Indirect', '间接影响'],
+  unrelated: ['Outside this path', '不在影响路径上'],
+}
 const desktop = { width: 252, height: 168, dx: 328, dy: 198 }
 const phone = { width: 298, height: 130, dy: 150 }
 const minZoom = 0.15
@@ -66,13 +74,14 @@ type CardNode = Node<
     status: Status
     zh: boolean
     number: number
+    effect: ReturnType<typeof impactRole>
     onOpen: Props['onOpen']
   },
   'card'
 >
 
 function ProjectCard({ id, data, sourcePosition, targetPosition }: NodeProps<CardNode>) {
-  const { card, status, zh, number, onOpen } = data
+  const { card, status, zh, number, effect, onOpen } = data
   const review = card.kind === 'agent' && id === 'review'
   const role = review ? 'review' : card.kind
   const Icon = { brief: FileText, agent: Bot, review: ClipboardCheck, result: Files }[role]
@@ -95,13 +104,16 @@ function ProjectCard({ id, data, sourcePosition, targetPosition }: NodeProps<Car
   }, [id, update, sourcePosition, targetPosition])
 
   return (
-    <div className="rex-card" data-card-id={id} data-role={role} data-status={status}>
+    <div className="rex-card" data-card-id={id} data-role={role} data-status={status} data-impact={effect}>
       {card.kind !== 'brief' && <Handle type="target" position={targetPosition ?? Position.Left} />}
       <div className="rex-card-role">
         <span>
           <Icon size={16} />
         </span>
         {label}
+        {effect && effect !== 'unrelated' && (
+          <small className="rex-impact-label">{impactText[effect][zh ? 1 : 0]}</small>
+        )}
       </div>
       <div className="rex-card-title" title={card.title}>
         {card.title}
@@ -188,6 +200,7 @@ export default function Canvas({
   plan,
   zh,
   selected,
+  impact,
   panelOpen,
   positions,
   statuses,
@@ -278,6 +291,7 @@ export default function Canvas({
   const nodes: CardNode[] = cards.map((card) => {
     const { id } = card
     const status = statuses[id] ?? 'blocked'
+    const effect = impactRole(impact, id)
     const rightward = !compact || (horizontal[id].x / desktop.dx) % 2 === 0
     if (card.kind === 'agent' && id !== 'review') agent++
     return {
@@ -290,21 +304,30 @@ export default function Canvas({
       measured: { width: dimensions.width, height: dimensions.height },
       sourcePosition: rightward ? Position.Right : Position.Left,
       targetPosition: rightward ? Position.Left : Position.Right,
-      data: { card, status, zh, number: agent, onOpen },
-      ariaLabel: card.title + ', ' + statusText[status][zh ? 1 : 0],
+      data: { card, status, effect, zh, number: agent, onOpen },
+      ariaLabel: [card.title, statusText[status][zh ? 1 : 0], effect && impactText[effect][zh ? 1 : 0]]
+        .filter(Boolean)
+        .join(', '),
     }
   })
   const edges: Edge[] = cards.flatMap(({ id, depends }) =>
-    depends.map((source) => ({
-      id: source + ':' + id,
-      source,
-      target: id,
-      selectable: false,
-      focusable: false,
-      type: compact ? 'smoothstep' : 'default',
-      pathOptions: { borderRadius: 12, offset: 12 + (8 * (vertical[id].y - vertical[source].y)) / phone.dy },
-      className: selected === source || selected === id ? 'rex-edge-focus' : undefined,
-    })),
+    depends.map((source) => {
+      const role = linkRole(impact, source, id)
+      const focused = selected === source || selected === id
+      return {
+        id: source + ':' + id,
+        source,
+        target: id,
+        selectable: false,
+        focusable: false,
+        type: compact ? 'smoothstep' : 'default',
+        pathOptions: {
+          borderRadius: 12,
+          offset: 12 + (8 * (vertical[id].y - vertical[source].y)) / phone.dy,
+        },
+        className: role ? 'rex-edge-' + role : focused ? 'rex-edge-focus' : undefined,
+      }
+    }),
   )
 
   function fit(reset: boolean) {

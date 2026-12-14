@@ -2,22 +2,21 @@ import React from 'react'
 import { flushSync } from 'react-dom'
 import { Waypoints } from 'lucide-react'
 import App, { type Bridge } from './App.tsx'
+import { readReplies, type ReplySource } from './replies.ts'
 
-type Client = {
+type Client = ReplySource & {
   slots: {
     inject: (name: string, register: () => unknown) => void
     register: (props: Record<string, unknown>, view: React.ComponentType<{ size?: number }>) => unknown
   }
   workspaces: {
-    list: { getSnapshot: () => { items: { workspaceId: string; title: string; path: string }[] } }
+    list: {
+      subscribe: (notify: () => void) => () => void
+      getSnapshot: () => { items: { workspaceId: string; title: string; path: string }[] }
+    }
   }
   sessions: {
     create: (opts: { workspaceId: string }) => Promise<string>
-    using: (
-      id: string,
-      source: { source: 'controllerOperation' },
-      fn: (ref: { ready: Promise<unknown> }) => Promise<void>,
-    ) => Promise<void>
   }
   conversation: {
     input: {
@@ -29,22 +28,23 @@ type Client = {
   }
   uiWorkspace: { openSession: (id: string) => void }
 }
-export const inject = ['slots', 'workspaces', 'sessions', 'uiWorkspace', 'conversation']
+export const inject = ['slots', 'workspaces', 'sessions', 'uiWorkspace', 'conversation', 'uiConversation']
 export function apply(ctx: Client) {
   const key = 'rex-project-canvas'
   const bridge: Bridge = {
+    replies: (id: string) => readReplies(ctx, id),
+    subscribe: (notify) => ctx.workspaces.list.subscribe(notify),
     workspaces: () =>
-      ctx.workspaces.list
-        .getSnapshot()
-        .items.map((w) => ({
-          id: w.workspaceId,
-          title: w.title || w.path.split(/[\\/]/).pop() || 'Default',
-        })),
-    async compose(prompt, bind, workspaceId) {
+      ctx.workspaces.list.getSnapshot().items.map((w) => ({
+        id: w.workspaceId,
+        title: w.title || w.path.split(/[\\/]/).pop() || 'Default',
+      })),
+    async compose(prompt, bind, workspaceId, active) {
       if (!workspaceId) throw Error('Choose workspace')
       const id = await ctx.sessions.create({ workspaceId })
       await ctx.sessions.using(id, { source: 'controllerOperation' }, async (ref) => {
         const binding = await ref.ready
+        if (!active()) return
         const state = ctx.conversation.input.requestDraftInitialization(binding, {
           prompt,
           whenDraftExists: 'keep',

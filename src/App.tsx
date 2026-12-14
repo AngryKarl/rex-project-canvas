@@ -1,6 +1,8 @@
 import React, { useEffect, useState, useRef } from 'react'
 import {
   ArrowRight,
+  BookOpen,
+  Route,
   Check,
   ChevronDown,
   Download,
@@ -18,6 +20,14 @@ import Canvas from './Canvas.tsx'
 import { planGoal, validatePlan, type Card } from './planner.ts'
 import {
   start,
+  bindChat,
+  chatOutdated,
+  earlierExcerpts,
+  assigned,
+  activeRecords,
+  recordNeedsReview,
+  appendExcerpt,
+  changedInputs,
   current,
   count,
   statuses,
@@ -30,10 +40,21 @@ import {
   type Board,
 } from './flow.ts'
 import css from './theme.css'
+import { Records, RecordLine } from './Records.tsx'
+import { Collect, Source } from './Excerpts.tsx'
+import type { Reply } from './replies.ts'
+import { impact } from './impact.ts'
 
 export type Bridge = {
+  replies: (id: string) => Promise<Reply[]>
+  subscribe: (notify: () => void) => () => void
   workspaces: () => { id: string; title: string }[]
-  compose: (text: string, bind: (id: string) => void, workspaceId: string) => Promise<void>
+  compose: (
+    text: string,
+    bind: (id: string) => void,
+    workspaceId: string,
+    active: () => boolean,
+  ) => Promise<void>
   open: (id: string) => Promise<void>
 }
 type T = (cn: string, en: string) => string
@@ -51,12 +72,13 @@ const examples = [
     'Research independent developers. Compare unmet needs and willingness to pay. Deliver a product memo.',
   ],
 ]
-const storageKey = 'rex-project-canvas-v1'
+const storageKey = 'rex-project-canvas-v2'
+const legacyKey = 'rex-project-canvas-v1'
 type Shelf = { boards: Board[]; zh: boolean }
 function read(): Shelf {
-  let zh = navigator.language.startsWith('zh')
+  const zh = navigator.language.startsWith('zh')
   try {
-    const raw = localStorage.getItem(storageKey)
+    const raw = localStorage.getItem(storageKey) ?? localStorage.getItem(legacyKey)
     if (raw) {
       const { boards, zh } = JSON.parse(raw)
       if (Array.isArray(boards) && boards.length) return { boards: boards.map(loadBoard), zh: !!zh }
@@ -139,11 +161,24 @@ export default function App({ bridge }: { bridge?: Bridge }) {
   const [error, fail] = useState('')
   const [memory, warn] = useState(false)
   const [chosen, choose] = useState('')
+  const [, refresh] = useState(0)
+  useEffect(() => bridge?.subscribe(() => refresh((k) => k + 1)), [bridge])
   const spaces = bridge?.workspaces() ?? []
   const space = spaces.length === 1 ? spaces[0].id : (spaces.find((w) => w.id === chosen)?.id ?? '')
+  const [reviewed, ack] = useState(false)
+  const pending = useRef(0)
+  useEffect(
+    () => () => {
+      pending.current++
+    },
+    [],
+  )
   const [busy, working] = useState(false)
   const [selected, select] = useState<string>()
   const [panel, show] = useState<string>()
+  const [journal, openJournal] = useState<{ from?: string }>()
+  const [trace, setTrace] = useState<{ from?: string }>()
+  const [version, reveal] = useState<number>()
   const [editing, edit] = useState(false)
   const [goal, setGoal] = useState('')
   const [deleting, askDelete] = useState(false)
@@ -169,8 +204,8 @@ export default function App({ bridge }: { bridge?: Bridge }) {
   if (original.current === undefined) {
     try {
       original.current = localStorage.getItem(storageKey)
-      if (original.current !== null && JSON.parse(original.current).boards[0].key !== p.key)
-        original.current = undefined
+      const existing = original.current ?? localStorage.getItem(legacyKey)
+      if (existing !== null && JSON.parse(existing).boards[0].key !== p.key) original.current = undefined
     } catch {
       original.current = undefined
     }
@@ -194,14 +229,28 @@ export default function App({ bridge }: { bridge?: Bridge }) {
     }
   }, [error])
   const close = () => {
+    pending.current++
+    ack(false)
     askDelete(false)
+    openJournal(undefined)
+    setTrace(undefined)
+    reveal(undefined)
     pop(undefined)
     show(undefined)
     edit(false)
     select(undefined)
   }
-  function focus(id: string) {
+  function journalView(from?: string) {
     close()
+    openJournal({ from })
+  }
+  function traceView(from?: string) {
+    close()
+    setTrace({ from })
+  }
+  function focus(id: string, v?: number) {
+    close()
+    reveal(v)
     select(id)
     show(id)
   }
@@ -213,6 +262,8 @@ export default function App({ bridge }: { bridge?: Bridge }) {
     set({ zh, boards: [next, ...boards.filter((b) => b.key !== next.key)] })
   }
   function update(board: Board, remember = false) {
+    pending.current++
+    ack(false)
     if (remember) history([...past.slice(-19), p])
     set({ zh, boards: [board, ...rest] })
   }
@@ -232,15 +283,29 @@ export default function App({ bridge }: { bridge?: Bridge }) {
   const states = statuses(p)
   const cards = p.plan.cards
   const n = cards.find((c) => c.id === panel)
+  const notes = activeRecords(p)
+  const assignedNotes = n ? assigned(p, n.id) : []
+  const evidenceBlocked = assignedNotes.some((item) => recordNeedsReview(p, item))
+  const needsReview = notes.filter((item) => recordNeedsReview(p, item))
+  const live = impact(
+    p.plan,
+    Object.fromEntries(cards.map((c) => [c.id, current(p, c.id) ? states[c.id] : 'ready'])),
+    undefined,
+    changedInputs(p),
+  )
+  const path = trace?.from ? impact(p.plan, states, trace.from) : trace ? live : undefined
   const done = cards.filter((c) => states[c.id] === 'approved').length
   const complete = done === cards.length
   const next = cards.find(
     (c) => states[c.id] !== 'approved' && c.depends.every((k) => states[k] === 'approved'),
   )
-  const ready = n?.depends.every((id) => states[id] === 'approved')
+  const alertTarget = next && needsReview.some((x) => x.targets.includes(next.id))
+  const ready = !evidenceBlocked && n?.depends.every((id) => states[id] === 'approved')
   const preview = n && ready ? briefFor(p, n.id) : ''
   const text = n ? (p.drafts[n.id] ?? current(p, n.id)?.text ?? (n.kind === 'brief' ? p.plan.goal : '')) : ''
   const back = n && p.sessions[n.id]
+  const earlier = n && earlierExcerpts(p, n.id, text)
+  const staleChat = n && back && chatOutdated(p, n.id)
   async function compose() {
     if (!n || !ready || busy) return
     working(true)
@@ -250,16 +315,16 @@ export default function App({ bridge }: { bridge?: Bridge }) {
         fail(t('已复制任务和已确认的输入', 'Brief copied'))
         return
       }
+      const ticket = ++pending.current
       await bridge.compose(
         preview,
         (sid) =>
           set((s) => ({
             ...s,
-            boards: s.boards.map((b) =>
-              b.key === p.key ? { ...b, sessions: { ...b.sessions, [n.id]: sid } } : b,
-            ),
+            boards: s.boards.map((b) => (b.key === p.key ? bindChat(b, n.id, sid) : b)),
           })),
         space,
+        () => pending.current === ticket,
       )
     } catch {
       fail(
@@ -269,6 +334,10 @@ export default function App({ bridge }: { bridge?: Bridge }) {
       working(false)
     }
   }
+  useEffect(() => {
+    if (version)
+      shell.current?.querySelector('[data-version="' + version + '"]')?.scrollIntoView({ block: 'center' })
+  }, [version, panel])
   const deliver = () => download('delivery.md', publish(p))
   return (
     <section
@@ -301,6 +370,18 @@ export default function App({ bridge }: { bridge?: Bridge }) {
           </select>
           <ChevronDown size={14} />
         </label>
+        <button
+          data-ui="records"
+          className="rc-records-button"
+          aria-label={t('记忆与决策', 'Project journal')}
+          aria-pressed={!!journal}
+          title={t('记忆与决策', 'Project journal')}
+          onClick={() => (journal ? close() : journalView())}
+        >
+          <BookOpen size={16} />
+          <span>{t('记忆与决策', 'Journal')}</span>
+          {needsReview.length > 0 && <i>{needsReview.length}</i>}
+        </button>
         <button
           data-ui="new"
           className="rc-primary"
@@ -349,12 +430,13 @@ export default function App({ bridge }: { bridge?: Bridge }) {
           panelOpen={!!n}
           positions={p.positions}
           statuses={states}
+          impact={path}
           onPositions={(positions) => update({ ...p, positions }, true)}
           onSelect={(id) => {
             if (!id || id !== panel) close()
             select(id)
           }}
-          onOpen={focus}
+          onOpen={(id) => focus(id)}
           onLinks={(id, depends) => change({ ...cards.find((c) => c.id === id)!, depends })}
         />
         <div className="rc-floating">
@@ -364,7 +446,17 @@ export default function App({ bridge }: { bridge?: Bridge }) {
             disabled={!past.length}
             onClick={() => {
               const last = past.at(-1)!
-              update({ ...p, plan: last.plan, positions: last.positions })
+              try {
+                update(loadBoard({ ...p, plan: last.plan, positions: last.positions }))
+              } catch {
+                fail(
+                  t(
+                    '记录仍在使用这条依赖，请先调整接收节点。',
+                    'An entry needs this link. Update its recipients first.',
+                  ),
+                )
+                return
+              }
               history(past.slice(0, -1))
               edit(false)
             }}
@@ -374,12 +466,48 @@ export default function App({ bridge }: { bridge?: Bridge }) {
           <button onClick={() => focus(cards.find((c) => c.kind === 'brief')!.id)} title={p.plan.goal}>
             {t('项目简报', 'Project brief')}
           </button>
+          {!!live.roots.length && !trace && (
+            <button data-ui="impact" className="rc-live" onClick={() => traceView()}>
+              <Route size={15} />
+              {t('变更影响', 'Changes')}
+            </button>
+          )}
         </div>
-        {!n && (
+        {journal && (
+          <Records
+            key={p.key}
+            board={p}
+            t={t}
+            close={close}
+            save={(b) => update(b)}
+            focus={focus}
+            from={journal.from}
+          />
+        )}
+        {path && (
+          <div className="rc-next rc-trace">
+            <Route size={16} />
+            <b>{trace?.from ? t('影响预览', 'Preview') : t('变更影响', 'Changes')}</b>
+            <span>
+              {path.affected.length}
+              {t(' 个下游', ' downstream')}
+            </span>
+            {next && !trace?.from && (
+              <button data-ui="trace-next" onClick={() => focus(next.id)}>
+                {t('处理', 'Review')}
+                <ArrowRight size={15} />
+              </button>
+            )}
+            <button data-ui="exit-impact" onClick={close} aria-label={t('退出影响视图', 'Exit impact view')}>
+              <X size={16} />
+            </button>
+          </div>
+        )}
+        {!n && !journal && !trace && (
           <button
             data-ui="next"
             className="rc-next"
-            onClick={() => (complete ? deliver() : next && focus(next.id))}
+            onClick={() => (complete ? deliver() : alertTarget ? journalView() : next && focus(next.id))}
           >
             <span className="rc-dots">
               {cards.map((c) => (
@@ -390,13 +518,17 @@ export default function App({ bridge }: { bridge?: Bridge }) {
               {done} / {cards.length}
             </span>
             <b>
-              {complete ? t('导出 Markdown', 'Export Markdown') : t('下一步 · ', 'Next · ') + next?.title}
+              {complete
+                ? t('导出 Markdown', 'Export Markdown')
+                : alertTarget
+                  ? t('复核决策依据', 'Review evidence')
+                  : t('下一步 · ', 'Next · ') + next?.title}
             </b>
             {complete ? <Download size={16} /> : <ArrowRight size={16} />}
           </button>
         )}
         {n && (
-          <aside className="rc-panel" key={n.id}>
+          <aside className="rc-panel" key={p.key + n.id}>
             <div className="rc-title">
               <h2>{n.title}</h2>
               <button data-ui="settings" onClick={() => edit(!editing)}>
@@ -422,11 +554,21 @@ export default function App({ bridge }: { bridge?: Bridge }) {
                   <strong>{n.deliverable}</strong>
                   <p>{n.check}</p>
                 </div>
+                {assignedNotes.length > 0 && (
+                  <details className="rc-assigned">
+                    <summary>
+                      {t('分配的记录', 'Assigned notes')} · {assignedNotes.length}
+                    </summary>
+                    {assignedNotes.map((note) => (
+                      <RecordLine key={note.id} t={t} note={note} />
+                    ))}
+                  </details>
+                )}
                 {states[n.id] === 'stale' && (
                   <p className="rc-warn">
                     {t(
-                      '上游版本或任务有变更，请复核原成果。',
-                      'An input or task changed. Review this result again.',
+                      '任务、上游版本或项目记录有变化，请复核原成果。',
+                      'Task, inputs or project notes changed. Review this result.',
                     )}
                   </p>
                 )}
@@ -436,19 +578,24 @@ export default function App({ bridge }: { bridge?: Bridge }) {
                       <summary>{t('任务预览', 'Preview brief')}</summary>
                       <pre>{preview}</pre>
                     </details>
-                    {bridge && (
-                      <label className="rc-space">
-                        {t('DSH 工作区', 'DSH workspace')}{' '}
-                        <select value={space} onChange={(e) => choose(e.target.value)}>
-                          {!space && <option value="">{t('选择工作区', 'Choose workspace')}</option>}
-                          {spaces.map((w) => (
-                            <option key={w.id} value={w.id}>
-                              {w.title}
-                            </option>
-                          ))}
-                        </select>
-                      </label>
-                    )}
+                    {bridge &&
+                      (!spaces.length ? (
+                        <small>
+                          {t('请先在 DSH 中创建或选择工作区。', 'Create or choose a DSH workspace first.')}
+                        </small>
+                      ) : (
+                        <label className="rc-space">
+                          {t('DSH 工作区', 'DSH workspace')}{' '}
+                          <select value={space} onChange={(e) => choose(e.target.value)}>
+                            {!space && <option value="">{t('选择工作区', 'Choose workspace')}</option>}
+                            {spaces.map((w) => (
+                              <option key={w.id} value={w.id}>
+                                {w.title}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                      ))}
                     <div className="rc-actions">
                       <button
                         data-ui="compose"
@@ -468,8 +615,42 @@ export default function App({ bridge }: { bridge?: Bridge }) {
                           {t('上次对话', 'Last chat')}
                         </button>
                       )}
+                      {staleChat && (
+                        <small className="rc-warn">
+                          {t(
+                            '上次对话的输入已变化或版本未知。请新建草稿后再选取。',
+                            'Earlier chat used different or unknown inputs. Start a new draft to collect replies.',
+                          )}
+                        </small>
+                      )}
+                      {back && bridge && !staleChat && (
+                        <Collect
+                          key={p.key + n.id}
+                          session={back}
+                          bridge={bridge}
+                          zh={zh}
+                          remaining={12000 - text.length - (text ? 2 : 0)}
+                          onApply={(origin) => {
+                            try {
+                              update(appendExcerpt(p, n.id, origin))
+                            } catch {
+                              fail(
+                                t(
+                                  '请检查是否已选过这段内容，或重新打开对话。',
+                                  'Check for duplicate passages or reopen this chat.',
+                                ),
+                              )
+                            }
+                          }}
+                        />
+                      )}
                     </div>
                   </>
+                ) : evidenceBlocked ? (
+                  <button className="rc-warn" data-ui="review-evidence" onClick={() => journalView()}>
+                    {t('决策依据已变化，前往复核', 'Review changed evidence')}
+                    <ArrowRight size={15} />
+                  </button>
                 ) : (
                   <p className="rc-warn">{t('请先确认上游成果', 'Approve the inputs first.')}</p>
                 )}
@@ -495,21 +676,47 @@ export default function App({ bridge }: { bridge?: Bridge }) {
                     onChange={(e) => update(saveDraft(p, n.id, e.currentTarget.value))}
                   />
                 </label>
+                <div className="rc-actions rc-minor">
+                  {states[n.id] === 'approved' && (
+                    <button data-ui="decide-from" onClick={() => journalView(n.id)}>
+                      {t('据此决策', 'Record decision')}
+                    </button>
+                  )}
+                  {n.kind !== 'result' && (
+                    <button data-ui="preview-impact" onClick={() => traceView(n.id)}>
+                      <Route size={14} />
+                      {t('预览影响', 'Preview impact')}
+                    </button>
+                  )}
+                </div>
                 {count(p, n.id) > 0 && (
-                  <details>
-                    <summary>
+                  <details open={!!version || undefined}>
+                    <summary data-ui="versions">
                       {t('已确认版本', 'Approved versions')} · {count(p, n.id)}
                     </summary>
                     {p.log[n.id]
                       .map((v, i) => (
-                        <div key={i}>
+                        <div key={i} data-version={i + 1} className={version === i + 1 ? 'rc-highlight' : ''}>
                           <b>
                             v{i + 1} · {v.spec.title}
                           </b>
                           <pre>{v.text}</pre>
+                          {v.origins?.map((origin, j) => (
+                            <Source key={j} origin={origin} bridge={bridge} zh={zh} />
+                          ))}
+                          {!!v.refs?.length && (
+                            <details>
+                              <summary>
+                                {t('当时的记录', 'Notes at approval')} · {v.refs.length}
+                              </summary>
+                              {v.refs.map((id) => (
+                                <RecordLine key={id} t={t} note={p.records.find((x) => x.id === id)!} />
+                              ))}
+                            </details>
+                          )}
                           <small>
                             {v.spec.depends
-                              .map((d, j) => cards.find((c) => c.id === d)?.title + ' v' + v.inputs[j])
+                              .map((d, j) => p.log[d][v.inputs[j] - 1].spec.title + ' v' + v.inputs[j])
                               .join(' · ')}
                           </small>
                         </div>
@@ -517,12 +724,26 @@ export default function App({ bridge }: { bridge?: Bridge }) {
                       .reverse()}
                   </details>
                 )}
+                {earlier && ready && states[n.id] !== 'approved' && (
+                  <label className="rc-consent">
+                    <input
+                      type="checkbox"
+                      data-ui="recheck"
+                      checked={reviewed}
+                      onChange={(e) => ack(e.target.checked)}
+                    />
+                    {t(
+                      '摘录来自较早的输入。我已按最新条件核对。',
+                      'I checked earlier excerpts against the current inputs.',
+                    )}
+                  </label>
+                )}
                 <button
                   className="rc-primary"
                   data-ui="approve"
-                  disabled={!ready || states[n.id] === 'approved' || !text.trim()}
+                  disabled={!ready || states[n.id] === 'approved' || !text.trim() || (!!earlier && !reviewed)}
                   onClick={() => {
-                    update(mark(p, n.id, text))
+                    update(mark(p, n.id, text, reviewed))
                     close()
                   }}
                 >

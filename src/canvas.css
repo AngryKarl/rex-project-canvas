@@ -11,6 +11,7 @@
   --rex-dot: color-mix(in srgb, var(--rex-muted) 23%, transparent);
   --rex-edge: color-mix(in srgb, var(--rex-muted) 52%, var(--rex-line));
   --rex-shadow: 0 2px 3px #102e2205, 0 5px 16px #102e2208;
+  --rex-origin: #91530d;
   --xy-edge-stroke: var(--rex-edge);
   --xy-edge-stroke-width: 1.8;
   --xy-connectionline-stroke: var(--rex-accent);
@@ -25,11 +26,26 @@
   color: var(--rex-muted);
 }
 .rex-canvas .react-flow__edge-path {
-  transition: stroke 150ms;
+  transition:
+    stroke 150ms,
+    stroke-width 150ms;
 }
 .rex-canvas .rex-edge-focus .react-flow__edge-path {
   stroke: var(--rex-accent);
   stroke-width: 2.3;
+}
+.rex-canvas .rex-edge-direct .react-flow__edge-path,
+.rex-canvas .rex-edge-indirect .react-flow__edge-path {
+  stroke: var(--rex-accent);
+  stroke-width: 2.6;
+  stroke-linecap: round;
+}
+.rex-canvas .rex-edge-indirect .react-flow__edge-path {
+  stroke-dasharray: 5 6;
+  stroke-width: 2.2;
+}
+.rex-canvas .rex-edge-unrelated .react-flow__edge-path {
+  stroke: var(--rex-line);
 }
 .rex-canvas .rex-card {
   box-sizing: border-box;
@@ -42,19 +58,64 @@
   background: var(--rex-paper);
   box-shadow: var(--rex-shadow);
   transition:
+    background-color 150ms,
     border-color 150ms,
     box-shadow 150ms;
   text-align: left;
+}
+.rex-canvas .rex-card[data-impact='root'] {
+  --focus-color: var(--rex-origin);
+  border-color: var(--rex-origin);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--rex-origin) 10%, transparent);
+}
+.rex-canvas .rex-card[data-impact='direct'] {
+  border-color: var(--rex-accent);
+}
+.rex-canvas .rex-card[data-impact='indirect'] {
+  border-color: color-mix(in srgb, var(--rex-accent) 63%, var(--rex-line));
+}
+.rex-canvas .rex-card[data-impact='unrelated'] {
+  background: var(--canvas, var(--rex-paper));
+  box-shadow: none;
+}
+.rex-canvas .rex-card[data-impact='unrelated'] :is(.rex-card-role, .rex-card-title) {
+  color: var(--rex-muted);
+  --role-color: var(--rex-muted);
+}
+.rex-canvas .rex-card[data-impact='unrelated']:is(:hover, :focus-within) {
+  background: var(--rex-paper);
+}
+.rex-canvas .rex-impact-label {
+  margin-inline-start: auto;
+  padding: 2px 7px;
+  border-radius: 6px;
+  color: var(--rex-accent);
+  background: var(--rex-wash);
+  text-transform: none;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 16px;
+  letter-spacing: 0;
+  white-space: nowrap;
+}
+.rex-canvas .rex-card[data-impact='root'] .rex-impact-label {
+  color: var(--rex-origin);
+  background: color-mix(in srgb, currentColor 10%, var(--rex-paper));
+}
+@media (prefers-color-scheme: dark) {
+  .rex-canvas {
+    --rex-origin: #efb769;
+  }
 }
 .rex-canvas .rex-card:hover {
   border-color: color-mix(in srgb, var(--rex-muted) 44%, var(--rex-line));
   box-shadow: 0 5px 22px #102e2212;
 }
 .rex-canvas .react-flow__node:is(.selected, :focus-visible, .dragging) .rex-card {
-  border-color: var(--rex-accent);
+  border-color: var(--focus-color, var(--rex-accent));
   box-shadow:
-    0 0 0 1px var(--rex-accent),
-    0 0 0 5px color-mix(in srgb, var(--rex-accent) 11%, transparent);
+    0 0 0 1px var(--focus-color, var(--rex-accent)),
+    0 0 0 5px color-mix(in srgb, var(--focus-color, var(--rex-accent)) 11%, transparent);
 }
 .rex-canvas .rex-card-role,
 .rex-canvas .rex-card-footer,

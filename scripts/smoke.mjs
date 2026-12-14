@@ -71,7 +71,10 @@ try {
   await page.keyboard.press('Shift+Tab')
   assert.equal(await page.evaluate(() => !!document.activeElement.closest('[role=dialog]')), true)
   await ui('goal').fill(goal)
-  assert.equal(await ui('generate').evaluate(button => getComputedStyle(button).color), 'rgb(255, 255, 255)')
+  assert.equal(
+    await ui('generate').evaluate((button) => getComputedStyle(button).color),
+    'rgb(255, 255, 255)',
+  )
   if (capture) await screenshot('goal')
   await ui('generate').click()
 
@@ -88,13 +91,74 @@ try {
     await state(id, 'approved')
   }
 
+  // A second page should migrate a 0.5 shelf without changing the old record.
+  const old = await page.evaluate(() =>
+    JSON.parse(
+      localStorage.getItem('rex-project-canvas-v2') || localStorage.getItem('rex-project-canvas-v1'),
+    ),
+  )
+  for (const b of old.boards) {
+    delete b.origins
+    delete b.records
+    delete b.contexts
+    for (const copies of Object.values(b.log))
+      for (const entry of copies) {
+        delete entry.at
+        delete entry.refs
+        delete entry.origins
+      }
+  }
+  await page.evaluate((old) => {
+    localStorage.setItem('rex-project-canvas-v1', JSON.stringify(old))
+    localStorage.removeItem('rex-project-canvas-v2')
+  }, old)
   await page.reload()
   await state('result', 'approved')
+  await page.waitForFunction(() => !!localStorage.getItem('rex-project-canvas-v2'))
+  assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem('rex-project-canvas-v1'))), old)
+  await page.evaluate(() => localStorage.removeItem('rex-project-canvas-v1'))
   assert.match(await ui('next').textContent(), /导出 Markdown/)
   const markdown = await download(ui('next'), 'delivery.md')
   assert.ok(markdown.includes(goal))
   for (const id of ids.slice(1)) assert.ok(markdown.includes(`${marker}-${id}`))
 
+  await ui('records').click()
+  await ui('new-decision').click()
+  const privateNote = 'Decision-' + randomUUID()
+  await ui('note-text').fill(privateNote)
+  await ui('note-why').fill('A test constraint')
+  await ui('target-work-1').check()
+  await ui('save-note').click()
+  await ui('close-records').click()
+  await page.reload()
+  await state('work-1', 'stale')
+  await state('review', 'stale')
+  await state('work-2', 'approved')
+  await ui('impact').click()
+  for (const [id, expected] of [
+    ['work-1', 'root'],
+    ['review', 'direct'],
+    ['result', 'indirect'],
+    ['work-3', 'unrelated'],
+  ]) {
+    assert.equal(await card(id).getAttribute('data-impact'), expected)
+  }
+  await ui('exit-impact').click()
+  await card('work-2').locator('button').click()
+  assert.ok(!(await page.locator('.rc-panel').textContent()).includes(privateNote))
+  await ui('close').click()
+  await ui('next').click()
+  assert.ok((await page.locator('.rc-panel').textContent()).includes(privateNote))
+  await ui('approve').click()
+  await ui('next').click()
+  await ui('approve').click()
+  await ui('next').click()
+  await ui('approve').click()
+  await state('result', 'approved')
+  await card('work-1').locator('button').click()
+  await ui('preview-impact').click()
+  assert.equal(await card('result').getAttribute('data-impact'), 'indirect')
+  await ui('exit-impact').click()
   // A changed input affects the review and delivery, leaving its siblings intact.
   await card('work-1').getByRole('button').click()
   const revision = marker + '-修订稿'
@@ -112,7 +176,7 @@ try {
 
   // A reusable template contains the plan, without drafts or approved text.
   const template = await download(ui('template'), 'canvas.json')
-  assert.ok(!template.includes(marker))
+  assert.ok(!template.includes(marker) && !template.includes(privateNote))
   const plan = JSON.parse(template)
   assert.deepEqual(Object.keys(plan).sort(), ['cards', 'goal', 'title'])
   assert.equal(plan.goal, goal)
@@ -126,6 +190,10 @@ try {
   await ui('approve').click()
   await state('work-1', 'approved')
   for (const id of ['review', 'result']) await state(id, 'stale')
+  await ui('impact').click()
+  assert.equal(await card('work-1').getAttribute('data-impact'), 'root')
+  assert.equal(await card('review').getAttribute('data-impact'), 'direct')
+  await ui('exit-impact').click()
   await ui('more').click()
   assert.ok(await exportButton.isDisabled())
   await page.keyboard.press('Escape')
@@ -136,6 +204,7 @@ try {
   await ui('copy').fill(marker + '-final-v2')
   await ui('approve').click()
   const revised = await download(ui('next'), 'delivery.md')
+  assert.ok(!revised.includes(privateNote))
   assert.ok(revised.includes(revision) && revised.includes(marker + '-final-v2'))
   await ui('more').click()
   await ui('forget').click()
