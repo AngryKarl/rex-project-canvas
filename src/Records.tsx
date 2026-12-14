@@ -20,6 +20,7 @@ type Props = {
   save: (next: Board) => void
   focus: (id: string, version?: number) => void
   from?: string
+  featured?: string[]
 }
 type Edit = { kind: Entry['kind']; previous?: Note; from?: string }
 
@@ -34,11 +35,12 @@ export function RecordLine({ note, t }: { note: Note; t: T }) {
     </div>
   )
 }
-export function Records({ board: p, t, close, save, focus, from }: Props) {
+export function Records({ board: p, t, close, save, focus, from, featured }: Props) {
   const [edit, setEdit] = useState<Edit | undefined>(() => (from ? { kind: 'decision', from } : undefined))
   const [archive, showArchive] = useState(false)
   const [removing, ask] = useState<string>()
   const all = activeRecords(p).reverse()
+  if (featured) all.sort((a, b) => Number(featured.includes(b.id)) - Number(featured.includes(a.id)))
   const shown = archive ? p.records.filter((x) => !all.includes(x) && !x.retired).reverse() : all
   const get = (id: string) => p.plan.cards.find((n) => n.id === id)!
   const stop = () => {
@@ -111,7 +113,10 @@ export function Records({ board: p, t, close, save, focus, from }: Props) {
             const ref = note.source
             const obsolete = ref && recordNeedsReview(p, note)
             return (
-              <article key={note.id} className="rc-entry">
+              <article
+                key={note.id}
+                className={featured?.includes(note.id) ? 'rc-entry rc-highlight' : 'rc-entry'}
+              >
                 <RecordLine note={note} t={t} />
                 {archive && (
                   <small>

@@ -147,3 +147,21 @@ test('deduplicate a visible reply by message ID across a repeated view row', asy
   const { host } = source([reply(1), reply(1)], [completed(1)])
   assert.equal((await readReplies(host, 'bound')).length, 1)
 })
+
+test('project review never falls back to an earlier turn when the latest is unusable', async () => {
+  for (const reason of ['interrupted', 'error', 'max-tokens', 'completed']) {
+    const latest = completed(2)
+    latest.end.data.reason.kind = reason
+    const { host } = source([reply(1), reply(2)], [completed(1), latest])
+    const actual = await readReplies(host, 'bound', true)
+    assert.deepEqual(
+      actual.map((r) => r.id),
+      reason === 'completed' ? ['answer-2'] : [],
+    )
+  }
+  const running = completed(2)
+  running.status = 'open'
+  const { host } = source([reply(1)], [completed(1), running])
+  assert.deepEqual(await readReplies(host, 'bound', true), [])
+  assert.equal((await readReplies(host, 'bound')).length, 1)
+})

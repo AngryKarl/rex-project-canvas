@@ -702,3 +702,121 @@
     }
   }
 }
+@scope (.rc-shell) {
+  .rc-lead .rc-title > svg {
+    color: var(--accent);
+  }
+  .rc-inbox,
+  .rc-review,
+  .rc-review-session,
+  .rc-diff {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 7px;
+  }
+  .rc-mission {
+    padding-bottom: 7px;
+    font-weight: 500;
+    max-height: 8em;
+    overflow: auto;
+  }
+  .rc-queue {
+    display: grid;
+    width: 100%;
+    grid-template-columns: minmax(0, 1fr) minmax(0, auto) 14px;
+    white-space: normal;
+    text-align: start;
+    gap: 6px;
+    padding: 8px 9px;
+    background: var(--canvas);
+    margin-bottom: 2px;
+    overflow-wrap: anywhere;
+  }
+  .rc-queue span {
+    font-weight: 550;
+  }
+  .rc-queue small {
+    font-size: 12px;
+    font-weight: 400;
+  }
+  .rc-queue > small {
+    text-align: end;
+    max-width: 145px;
+  }
+  .rc-queue svg {
+    color: var(--muted);
+    transition: transform 0.16s;
+  }
+  .rc-queue:hover svg {
+    transform: translateX(2px);
+  }
+  .rc-flag {
+    background: color-mix(in srgb, #ec9d35 12%, var(--paper));
+  }
+  .rc-flag small {
+    color: inherit;
+  }
+  .rc-diff,
+  .rc-review,
+  .rc-review-session {
+    border-top: 1px solid var(--line);
+    padding-block: 14px 4px;
+  }
+  .rc-diff {
+    animation: rc-up 0.2s ease-out;
+  }
+  .rc-diff p {
+    white-space: pre-wrap;
+  }
+  .rc-diff > small {
+    margin-top: 4px;
+  }
+  .rc-replacement {
+    padding: 9px 12px;
+    border-radius: 9px;
+    background: var(--wash);
+    color: var(--accent);
+  }
+  .rc-opt {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 13px;
+    cursor: pointer;
+  }
+  .rc-review button:not(.rc-primary) {
+    color: var(--accent);
+    background: var(--canvas);
+  }
+  .rc-lead .rc-form select {
+    width: 100%;
+    min-width: 0;
+  }
+  .rc-lead .rc-actions {
+    flex-wrap: wrap;
+  }
+  .rc-lead .rc-actions button,
+  .rc-review button {
+    white-space: normal;
+  }
+  .rc-lead .rc-form textarea {
+    min-height: 62px;
+  }
+  .rc-lead .rc-form {
+    min-width: 0;
+  }
+  .rc-lead .rc-entry {
+    padding-block: 12px;
+  }
+  .rc-inbox details .rc-queue {
+    background: transparent;
+  }
+  @media (max-width: 536px) {
+    .rc-queue > small {
+      max-width: 114px;
+    }
+    .rc-top .rc-records-button {
+      padding-inline: 5px;
+    }
+  }
+}

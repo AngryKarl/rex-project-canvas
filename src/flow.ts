@@ -1,3 +1,4 @@
+import { restoreLead, type LeadState } from './proposal.ts'
 import { validatePlan, type Card, type Plan } from './planner.ts'
 
 type Context = { spec: Card; inputs: number[]; refs: string[]; scope: number; goal?: string }
@@ -20,6 +21,7 @@ type State = 'ready' | 'blocked' | 'draft' | 'approved' | 'stale'
 export type Positions = Record<string, { x: number; y: number }>
 export type Board = {
   key: string
+  lead?: LeadState
   plan: Plan
   log: Record<string, Copy[]>
   drafts: Record<string, string>
@@ -257,9 +259,25 @@ export function loadBoard(raw: unknown): Board {
       )
         throw Error('Invalid note reference')
     }
+  if (b.lead !== undefined) p.lead = restoreLead(p.plan, Object.values(p.sessions), b.lead)
   return p
 }
 
+export function loadBoards(raw: unknown[]): Board[] {
+  const boards = raw.map(loadBoard)
+  const ids = new Set<string>(),
+    sessions = new Set<string>()
+  for (const p of boards) {
+    if (ids.has(p.key)) throw Error('Duplicate project')
+    ids.add(p.key)
+    for (const id of [...Object.values(p.sessions), p.lead?.session]) {
+      if (!id) continue
+      if (sessions.has(id)) throw Error('Duplicate session')
+      sessions.add(id)
+    }
+  }
+  return boards
+}
 function token(value: unknown): value is string {
   return typeof value === 'string' && !!value.trim() && value.length < 256
 }
@@ -414,7 +432,7 @@ function context(p: Board, id: string): Context {
   }
 }
 export function bindChat(p: Board, id: string, session: string): Board {
-  if (!token(session)) throw Error('Invalid session')
+  if (!token(session) || session === p.lead?.session) throw Error('Invalid session')
   ready(p, id)
   return {
     ...p,

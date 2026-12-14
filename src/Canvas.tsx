@@ -41,6 +41,7 @@ type Props = {
   selected?: string
   impact?: Impact
   panelOpen: boolean
+  overviewOpen: boolean
   positions: Positions
   statuses: Record<string, Status>
   onPositions: (positions: Positions) => void
@@ -202,6 +203,7 @@ export default function Canvas({
   selected,
   impact,
   panelOpen,
+  overviewOpen,
   positions,
   statuses,
   onPositions,
@@ -249,7 +251,12 @@ export default function Canvas({
     if (changed) restore.current = null
     const overview = frame(placed, size, compact)
     const available = size.width - 435
-    if (focus && placed[focus] && available >= 180) {
+    if (overviewOpen && available >= 320) {
+      restore.current ??= changed ? overview : flow.getViewport()
+      void flow.setViewport(frame(placed, { ...size, width: available }, compact), {
+        duration: changed ? 0 : duration(),
+      })
+    } else if (focus && placed[focus] && available >= 180) {
       restore.current ??= changed ? overview : flow.getViewport()
       const zoom = Math.min(1.1, (available - 28) / dimensions.width, (size.height - 120) / dimensions.height)
       const { x, y } = placed[focus]
@@ -266,7 +273,7 @@ export default function Canvas({
       restore.current = null
     }
     // Dragging and text/status edits intentionally leave the camera alone.
-  }, [flow, board, focus])
+  }, [flow, board, focus, overviewOpen])
 
   const onNodesChange: OnNodesChange<CardNode> = (changes) => {
     for (const change of changes) {

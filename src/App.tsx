@@ -1,6 +1,7 @@
 import React, { useEffect, useState, useRef } from 'react'
 import {
   ArrowRight,
+  Orbit,
   BookOpen,
   Route,
   Check,
@@ -16,6 +17,8 @@ import {
   Waypoints,
   X,
 } from 'lucide-react'
+import { agenda } from './agenda.ts'
+import Lead from './Lead.tsx'
 import Canvas from './Canvas.tsx'
 import { planGoal, validatePlan, type Card } from './planner.ts'
 import {
@@ -37,6 +40,7 @@ import {
   briefFor,
   publish,
   loadBoard,
+  loadBoards,
   type Board,
 } from './flow.ts'
 import css from './theme.css'
@@ -46,7 +50,7 @@ import type { Reply } from './replies.ts'
 import { impact } from './impact.ts'
 
 export type Bridge = {
-  replies: (id: string) => Promise<Reply[]>
+  replies: (id: string, latestOnly?: boolean) => Promise<Reply[]>
   subscribe: (notify: () => void) => () => void
   workspaces: () => { id: string; title: string }[]
   compose: (
@@ -81,7 +85,7 @@ function read(): Shelf {
     const raw = localStorage.getItem(storageKey) ?? localStorage.getItem(legacyKey)
     if (raw) {
       const { boards, zh } = JSON.parse(raw)
-      if (Array.isArray(boards) && boards.length) return { boards: boards.map(loadBoard), zh: !!zh }
+      if (Array.isArray(boards) && boards.length) return { boards: loadBoards(boards), zh: !!zh }
     }
   } catch {
     /* Never overwrite unreadable records. */
@@ -176,7 +180,11 @@ export default function App({ bridge }: { bridge?: Bridge }) {
   const [busy, working] = useState(false)
   const [selected, select] = useState<string>()
   const [panel, show] = useState<string>()
-  const [journal, openJournal] = useState<{ from?: string }>()
+  const [journal, openJournal] = useState<{ from?: string; notes?: string[] }>()
+  const [lead, openLead] = useState(false)
+  const [previewCard, highlight] = useState<string>()
+  const report = React.useMemo(() => agenda(p), [p])
+  const conflicts = report.issues.filter((i) => i.kind === 'conflict').length
   const [trace, setTrace] = useState<{ from?: string }>()
   const [version, reveal] = useState<number>()
   const [editing, edit] = useState(false)
@@ -200,6 +208,7 @@ export default function App({ bridge }: { bridge?: Bridge }) {
     }
   }, [popover])
   const upload = useRef<HTMLInputElement>(null)
+  const initial = useRef(shelf)
   const original = useRef<string | null | undefined>(undefined)
   if (original.current === undefined) {
     try {
@@ -214,6 +223,8 @@ export default function App({ bridge }: { bridge?: Bridge }) {
     try {
       if (original.current === undefined || localStorage.getItem(storageKey) !== original.current)
         throw Error()
+      // Viewing a saved project in a second tab must not rewrite the first tab's snapshot.
+      if (shelf === initial.current && original.current !== null) return
       const serialized = JSON.stringify(shelf)
       localStorage.setItem(storageKey, serialized)
       original.current = serialized
@@ -228,11 +239,22 @@ export default function App({ bridge }: { bridge?: Bridge }) {
       return () => clearTimeout(id)
     }
   }, [error])
+  function storageCurrent() {
+    try {
+      if (original.current !== undefined && localStorage.getItem(storageKey) === original.current) return true
+    } catch {
+      /* unavailable */
+    }
+    warn(true)
+    return false
+  }
   const close = () => {
     pending.current++
     ack(false)
     askDelete(false)
     openJournal(undefined)
+    openLead(false)
+    highlight(undefined)
     setTrace(undefined)
     reveal(undefined)
     pop(undefined)
@@ -296,9 +318,13 @@ export default function App({ bridge }: { bridge?: Bridge }) {
   const path = trace?.from ? impact(p.plan, states, trace.from) : trace ? live : undefined
   const done = cards.filter((c) => states[c.id] === 'approved').length
   const complete = done === cards.length
-  const next = cards.find(
-    (c) => states[c.id] !== 'approved' && c.depends.every((k) => states[k] === 'approved'),
+  const candidate = report.items.find(
+    (i) =>
+      i.state !== 'approved' &&
+      !i.waiting.length &&
+      (!path || path.roots.includes(i.id) || path.affected.includes(i.id)),
   )
+  const next = cards.find((c) => c.id === candidate?.id)
   const alertTarget = next && needsReview.some((x) => x.targets.includes(next.id))
   const ready = !evidenceBlocked && n?.depends.every((id) => states[id] === 'approved')
   const preview = n && ready ? briefFor(p, n.id) : ''
@@ -307,7 +333,7 @@ export default function App({ bridge }: { bridge?: Bridge }) {
   const earlier = n && earlierExcerpts(p, n.id, text)
   const staleChat = n && back && chatOutdated(p, n.id)
   async function compose() {
-    if (!n || !ready || busy) return
+    if (!n || !ready || busy || !storageCurrent()) return
     working(true)
     try {
       if (!bridge) {
@@ -324,7 +350,7 @@ export default function App({ bridge }: { bridge?: Bridge }) {
             boards: s.boards.map((b) => (b.key === p.key ? bindChat(b, n.id, sid) : b)),
           })),
         space,
-        () => pending.current === ticket,
+        () => pending.current === ticket && storageCurrent(),
       )
     } catch {
       fail(
@@ -338,7 +364,7 @@ export default function App({ bridge }: { bridge?: Bridge }) {
     if (version)
       shell.current?.querySelector('[data-version="' + version + '"]')?.scrollIntoView({ block: 'center' })
   }, [version, panel])
-  const deliver = () => download('delivery.md', publish(p))
+  const deliver = () => storageCurrent() && download('delivery.md', publish(p))
   return (
     <section
       ref={shell}
@@ -370,6 +396,21 @@ export default function App({ bridge }: { bridge?: Bridge }) {
           </select>
           <ChevronDown size={14} />
         </label>
+        <button
+          data-ui="lead"
+          className="rc-records-button"
+          aria-pressed={lead}
+          aria-label={t('总 Agent', 'Project lead')}
+          title={t('总 Agent', 'Project lead')}
+          onClick={() => {
+            close()
+            openLead(!lead)
+          }}
+        >
+          <Orbit size={17} />
+          <span>{t('总 Agent', 'Project lead')}</span>
+          {conflicts > 0 && <i>{conflicts}</i>}
+        </button>
         <button
           data-ui="records"
           className="rc-records-button"
@@ -428,9 +469,10 @@ export default function App({ bridge }: { bridge?: Bridge }) {
           zh={zh}
           selected={selected}
           panelOpen={!!n}
+          overviewOpen={lead}
           positions={p.positions}
           statuses={states}
-          impact={path}
+          impact={previewCard ? impact(p.plan, states, previewCard) : path}
           onPositions={(positions) => update({ ...p, positions }, true)}
           onSelect={(id) => {
             if (!id || id !== panel) close()
@@ -473,6 +515,26 @@ export default function App({ bridge }: { bridge?: Bridge }) {
             </button>
           )}
         </div>
+        {lead && (
+          <Lead
+            key={p.key}
+            p={p}
+            report={report}
+            zh={zh}
+            bridge={bridge}
+            space={space}
+            choose={choose}
+            focus={focus}
+            save={update}
+            close={close}
+            highlight={highlight}
+            storageCurrent={storageCurrent}
+            journal={(notes) => {
+              close()
+              openJournal({ notes })
+            }}
+          />
+        )}
         {journal && (
           <Records
             key={p.key}
@@ -482,6 +544,7 @@ export default function App({ bridge }: { bridge?: Bridge }) {
             save={(b) => update(b)}
             focus={focus}
             from={journal.from}
+            featured={journal.notes}
           />
         )}
         {path && (
@@ -493,7 +556,7 @@ export default function App({ bridge }: { bridge?: Bridge }) {
               {t(' 个下游', ' downstream')}
             </span>
             {next && !trace?.from && (
-              <button data-ui="trace-next" onClick={() => focus(next.id)}>
+              <button data-ui="trace-next" onClick={() => (alertTarget ? journalView() : focus(next.id))}>
                 {t('处理', 'Review')}
                 <ArrowRight size={15} />
               </button>
@@ -503,7 +566,7 @@ export default function App({ bridge }: { bridge?: Bridge }) {
             </button>
           </div>
         )}
-        {!n && !journal && !trace && (
+        {!n && !journal && !lead && !trace && (
           <button
             data-ui="next"
             className="rc-next"
@@ -793,7 +856,7 @@ export default function App({ bridge }: { bridge?: Bridge }) {
               <button
                 data-ui="template"
                 onClick={() => {
-                  download('canvas.json', JSON.stringify(p.plan, null, 2))
+                  if (storageCurrent()) download('canvas.json', JSON.stringify(p.plan, null, 2))
                   pop(undefined)
                 }}
               >

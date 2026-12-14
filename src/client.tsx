@@ -32,7 +32,7 @@ export const inject = ['slots', 'workspaces', 'sessions', 'uiWorkspace', 'conver
 export function apply(ctx: Client) {
   const key = 'rex-project-canvas'
   const bridge: Bridge = {
-    replies: (id: string) => readReplies(ctx, id),
+    replies: (id, latestOnly) => readReplies(ctx, id, latestOnly),
     subscribe: (notify) => ctx.workspaces.list.subscribe(notify),
     workspaces: () =>
       ctx.workspaces.list.getSnapshot().items.map((w) => ({

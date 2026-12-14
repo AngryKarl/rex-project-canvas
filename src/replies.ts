@@ -39,7 +39,7 @@ function object(value: unknown): value is Record<string, unknown> {
 
 // Only the last successful assistant step qualifies. Earlier steps can contain
 // provisional model commentary even after their individual message settles.
-function answer(row: unknown, chat: Chat): Reply | undefined {
+function answer(row: unknown, chat: Chat, requiredTurn?: number): Reply | undefined {
   if (!object(row) || row.target !== 'chat' || row.visibility !== 'visible' || row.kind !== 'assistant-step')
     return
   if (!object(row.data) || row.data.status !== 'settled') return
@@ -50,6 +50,7 @@ function answer(row: unknown, chat: Chat): Reply | undefined {
     typeof messageId !== 'string' ||
     !messageId.trim() ||
     typeof turn !== 'number' ||
+    (requiredTurn !== undefined && turn !== requiredTurn) ||
     !Array.isArray(blocks)
   )
     return
@@ -74,7 +75,7 @@ function answer(row: unknown, chat: Chat): Reply | undefined {
 
 // Called only by the explicit import action. The native Chat view controls
 // visibility. Do not page through earlier history or retain the view itself.
-export async function readReplies(host: ReplySource, id: string): Promise<Reply[]> {
+export async function readReplies(host: ReplySource, id: string, latestOnly = false): Promise<Reply[]> {
   if (!id.trim()) throw Error('Missing session')
   return host.sessions.using(id, { source: 'controllerOperation' }, async (ref) => {
     const binding = await ref.ready
@@ -86,9 +87,16 @@ export async function readReplies(host: ReplySource, id: string): Promise<Reply[
     view.activate('chat')
     const chat = view.target('chat').getSnapshot()
     if (!chat) throw Error('Chat unavailable')
+    // A review consumes the last turn only. An interrupted or empty turn must
+    // never silently revive a previous recommendation. The excerpt picker can browse history.
+    let turn: number | undefined
+    if (latestOnly) {
+      for (const key of chat.timeline.turns.keys()) if (turn === undefined || key > turn) turn = key
+      if (turn === undefined) return []
+    }
     const results: Reply[] = []
-    for (let i = chat.order.length - 1; i >= 0 && results.length < 20; i--) {
-      const item = answer(chat.nodes.get(chat.order[i]), chat)
+    for (let i = chat.order.length - 1; i >= 0 && results.length < (latestOnly ? 1 : 20); i--) {
+      const item = answer(chat.nodes.get(chat.order[i]), chat, turn)
       if (item && !results.some((r) => r.id === item.id)) results.push(item)
     }
     return results
