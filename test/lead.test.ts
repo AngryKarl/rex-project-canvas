@@ -126,3 +126,46 @@ test('do not trust changed review bindings or duplicate session IDs across board
   assert.throws(() => loadBoards([p, other]))
   assert.throws(() => loadBoards([p, p]))
 })
+
+test('the project chat stays separate from reviews, planning, revisions and work sessions', async () => {
+  const { bindLeadChat, chatSummary } = await import('../src/lead.ts')
+  const { readPlanning } = await import('../src/planning.ts')
+  const { beginRevision } = await import('../src/revision.ts')
+  const a = saveDraft(bindLead(board(), 'review-session', true), 'work-2', 'draft-only')
+  const p = bindLeadChat(a, 'project-chat')
+  const [next] = loadBoards(JSON.parse(JSON.stringify([p])))
+  assert.equal(next.leadChat?.session, 'project-chat')
+  assert.equal(next.lead?.session, 'review-session')
+  assert.equal(next.sessions['work-1'], 'private-chat')
+  assert.equal(start(next.plan).leadChat, undefined)
+  assert(!readPlanning({ session: 'project-chat', goal: 'plan' }, [p]))
+  assert.throws(() => bindLeadChat(p, 'private-chat'))
+  assert.throws(() => bindLeadChat(p, 'review-session'))
+  assert.throws(() => beginRevision(p, 'work-2', 'project-chat'))
+  assert.throws(() => bindLead(p, 'project-chat', false))
+  assert.throws(() => bindChat(p, 'work-2', 'project-chat'))
+  assert.throws(() => loadBoards([p, { ...start(p.plan), leadChat: p.leadChat }]))
+  assert.throws(() => loadBoard({ ...p, leadChat: { session: '' } }))
+  for (const zh of [true, false]) {
+    const text = chatSummary(p, zh)
+    assert(text.includes('4/6') || text.includes('3/6'))
+    assert(!text.includes(p.plan.goal))
+    assert(!text.includes(p.key))
+    assert(!text.includes('REX_PROJECT_'))
+    assert.doesNotMatch(
+      text,
+      /draft-only|review-session|private-chat|project-chat|Private|Fee cap|Current scope|Approved work|\{"/i,
+    )
+    assert(!leadPrompt(p, true, zh).includes('project-chat'))
+  }
+})
+
+test('a short objective reused as a title stays out of progress and chat names', async () => {
+  const { chatSummary, chatTitle } = await import('../src/lead.ts')
+  for (const goal of ['小组讨论仅内部使用。', 'A short private objective.']) {
+    const b = start(planGoal(goal))
+    assert.doesNotMatch(chatSummary(b, true), /内部使用|private objective/)
+    assert.equal(chatTitle(b, true), '当前项目')
+    assert.equal(chatTitle(b, false), 'Current project')
+  }
+})

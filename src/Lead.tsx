@@ -1,9 +1,17 @@
 import React, { useLayoutEffect, useRef, useState } from 'react'
-import { ArrowUpRight, Check, ChevronRight, MessageSquare, Orbit, X } from 'lucide-react'
+import { ArrowUpRight, Check, ChevronRight, MessageSquare, Copy, X } from 'lucide-react'
 import type { Bridge } from './App.tsx'
 import type { Agenda, Item, Issue } from './agenda.ts'
 import { unwrap, type Field } from './proposal.ts'
-import { applyProposal, bindLead, leadCurrent, leadPrompt, preview, type Proposal } from './lead.ts'
+import {
+  applyProposal,
+  bindLead,
+  chatSummary,
+  leadCurrent,
+  leadPrompt,
+  preview,
+  type Proposal,
+} from './lead.ts'
 import { count, type Board } from './flow.ts'
 
 type Props = {
@@ -42,6 +50,8 @@ export default function Lead({
   const [detailed, expand] = useState(false)
   const [manual, edit] = useState(false)
   const [proposal, show] = useState<Proposal>()
+  const [copied, copiedNow] = useState(false)
+  const copyLabel = t('复制进度摘要', 'Copy progress summary')
   const [error, fail] = useState('')
   const [notice, notify] = useState('')
   const [json, write] = useState('')
@@ -55,8 +65,8 @@ export default function Lead({
   const card = (id: string) => p.plan.cards.find((c) => c.id === id)!
   const title = (id: string) => card(id).title
   const { items, issues, goal, total, done } = report
-  const pending = items.filter((i) => i.state !== 'approved')
-  const completed = items.filter((i) => i.state === 'approved')
+  const pending = items.filter((i) => i.state !== 'approved' || i.reason === 'revision')
+  const completed = items.filter((i) => i.state === 'approved' && i.reason !== 'revision')
   const conflicts = issues.filter((i) => i.notes.length)
   const other = issues.filter((i) => !i.notes.length)
   const [target, pick] = useState((pending[0] ?? items[0]).id)
@@ -84,6 +94,21 @@ export default function Lead({
   useLayoutEffect(() => {
     if (proposal || error || notice) panel.current?.scrollTo({ top: 0 })
   }, [proposal, error, notice])
+  async function copyProgress() {
+    copiedNow(false)
+    fail('')
+    try {
+      await navigator.clipboard.writeText(chatSummary(p, zh))
+      copiedNow(true)
+    } catch {
+      fail(t('复制失败，请重试', 'Could not copy progress. Try again.'))
+    }
+  }
+  React.useEffect(() => {
+    if (!copied) return
+    const timer = setTimeout(() => copiedNow(false), 1500)
+    return () => clearTimeout(timer)
+  }, [copied])
   function inspect(raw: string, from?: string) {
     reset()
     if (/^\s*\{\s*"ok"\s*:\s*true\s*\}\s*$/.test(raw.length <= 24000 ? unwrap(raw) : '')) {
@@ -167,7 +192,9 @@ export default function Lead({
     }
   }
   function hint(i: Item) {
-    if (i.reason === 'evidence') return t('先复核决策依据', 'Recheck evidence')
+    if (i.reason === 'revision') return t('待比较修订', 'Compare revision')
+    if (i.reason === 'checks') return t('验收未通过 · ' + i.failed + ' 项', 'Failed checks · ' + i.failed)
+    if (i.reason === 'evidence') return t('先复核记录依据', 'Recheck evidence')
     if (i.waiting.length) return t('等待 ', 'Waiting for ') + i.waiting.map(title).join(' · ')
     if (i.changes.length)
       return (
@@ -218,13 +245,15 @@ export default function Lead({
     )
   }
   return (
-    <aside className="rc-panel rc-lead" ref={panel} aria-label={t('总 Agent', 'Project lead')}>
+    <aside className="rc-panel rc-lead" ref={panel} aria-label={t('待办', 'Tasks')}>
       <div className="rc-title">
-        <Orbit size={19} />
-        <h2>{t('总 Agent', 'Project lead')}</h2>
+        <h2>{t('待办', 'Tasks')}</h2>
         <small>
           {done} / {total} {t('已确认', 'approved')}
         </small>
+        <button data-ui="lead-summary" aria-label={copyLabel} title={copyLabel} onClick={copyProgress}>
+          {copied ? <Check size={16} /> : <Copy size={16} />}
+        </button>
         <button data-ui="lead-close" onClick={close} aria-label={t('关闭', 'Close')}>
           <X size={18} />
         </button>
@@ -327,8 +356,8 @@ export default function Lead({
             <strong>{t('项目评审', 'Project review')}</strong>
             <small>
               {t(
-                '包含已确认的简报全文（未确认时用原目标）、节点设置和进度。设置可能保留旧目标，请先预览。',
-                'Includes the full approved brief or original goal, card settings and progress. Settings may retain earlier goals. Preview before sharing.',
+                '含简报、节点设置与进度，发送前请预览。',
+                'Includes the brief, settings and progress. Preview before sending.',
               )}
             </small>
             <label className="rc-opt">
@@ -339,10 +368,7 @@ export default function Lead({
                 disabled={busy}
                 onChange={(e) => expand(e.target.checked)}
               />
-              {t(
-                '附上已确认成果节选和已分配的有效决策',
-                'Include approved excerpts and current assigned decisions',
-              )}
+              {t('附上已确认成果节选与有效决策', 'Include approved excerpts and current assigned decisions')}
             </label>
             <details>
               <summary data-ui="lead-preview">{t('预览评审内容', 'Preview review prompt')}</summary>
@@ -378,16 +404,6 @@ export default function Lead({
                 <MessageSquare size={15} />
                 {t('新建 DSH 评审草稿', 'New review draft in DSH')}
               </button>
-            )}
-            {bridge ? (
-              <small>{t('只创建草稿，由你发送。', 'Only you can send the draft.')}</small>
-            ) : (
-              <small>
-                {t(
-                  '离线模式。可复制预览内容到自己的对话，也可直接提出修改。',
-                  'Offline. Copy the prompt to your own chat or propose a change below.',
-                )}
-              </small>
             )}
             <button
               data-ui="lead-manual"

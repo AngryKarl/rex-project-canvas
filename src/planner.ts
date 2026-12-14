@@ -131,13 +131,14 @@ function parse(goal: string, zh: boolean) {
   const reason =
     /((?:目的是|以便|用于|旨在|为了|\bso that\s+|\bin order to\s+|\bto help\s+)[^。；;，,\n.!?]+)$/i
   const after = take(reason)
-  const output =
+  const requested =
     take(
       /(?:^|[，,；;。\s]|并|最后|最终)(?:输出|交付物为?|交付|生成|形成|整理成|给出|撰写|产出)[:：\s]*(?:一份)?(.+)$/u,
     ) ||
     take(
       /\b(?:(?:and |then |finally )?(?:deliver(?:able)?|output|produce|write|provide))\b[:\s]*(?:(?:an?|the)\s+)?(.+)$/i,
     )
+  const output = requested.split(/。|[!?！？]|\.\s+/u, 1)[0].trim()
   const purpose = after || take(reason)
   const parts = body
     .split(
@@ -355,4 +356,15 @@ export function planGoal(input: string): Plan {
       : `Cover ${dimensions.join(', ')} and list unresolved questions.`,
   }
   return validatePlan({ title, goal, cards: [brief, ...branches, review, result] })
+}
+
+// An exact substring can still turn "18 people" into "8 people". Never split a number.
+export function quoted(goal: string, text: string) {
+  if (!text) return false
+  const numbers = [...goal.matchAll(/\p{Nd}+(?:[.,]\p{Nd}+)*/gu)]
+  const cutsNumber = (at: number) => numbers.some((m) => m.index < at && at < m.index + m[0].length)
+  for (let i = goal.indexOf(text); i >= 0; i = goal.indexOf(text, i + 1)) {
+    if (!cutsNumber(i) && !cutsNumber(i + text.length)) return true
+  }
+  return false
 }

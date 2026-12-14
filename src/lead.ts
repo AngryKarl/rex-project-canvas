@@ -1,5 +1,16 @@
 import { agenda } from './agenda.ts'
-import { activeRecords, current, count, downstream, recordNeedsReview, revise, type Board } from './flow.ts'
+import {
+  assigned,
+  activeRecords,
+  revisionSessions,
+  loadBoard,
+  current,
+  count,
+  downstream,
+  recordNeedsReview,
+  revise,
+  type Board,
+} from './flow.ts'
 import { parse, restoreLead, type Change, type Action } from './proposal.ts'
 
 export type Proposal = Change & { before: string; stamp: string; session?: string; affected: string[] }
@@ -19,25 +30,31 @@ function stamp(p: Board, session = p.lead?.session, detailed = p.lead?.detailed)
       .filter((n) => n.targets.length)
       .map((n) => [n.id, n.targets]),
     p.lead?.actions.length ?? 0,
+    ...items.filter((i) => i.reason === 'revision').map((i) => ['revision', i.id]),
+    ...(p.capabilities ? [p.capabilities, items.map((i) => i.failed ?? 0)] : []),
   ])
 }
 export function leadCurrent(p: Board) {
   return !!p.lead?.session && p.lead.stamp === stamp(p)
 }
 export function bindLead(p: Board, session: string, detailed: boolean): Board {
-  const lead = restoreLead(p.plan, Object.values(p.sessions), {
-    session,
-    stamp: stamp(p, session, detailed),
-    detailed,
-    actions: p.lead?.actions ?? [],
-  })
+  const lead = restoreLead(
+    p.plan,
+    [...Object.values(p.sessions), ...revisionSessions(p), ...(p.leadChat ? [p.leadChat.session] : [])],
+    {
+      session,
+      stamp: stamp(p, session, detailed),
+      detailed,
+      actions: p.lead?.actions ?? [],
+    },
+  )
   return { ...p, lead }
 }
 export function leadPrompt(p: Board, detailed: boolean, zh: boolean) {
   const { goal, items, issues, done, total } = agenda(p)
-  const decisions = activeRecords(p).filter(
-    (n) => n.kind === 'decision' && n.targets.length && !recordNeedsReview(p, n),
-  )
+  const decisions = activeRecords(p)
+    .map((n) => ({ ...n, targets: n.targets.filter((id) => assigned(p, id).includes(n)) }))
+    .filter((n) => n.kind === 'decision' && n.targets.length && !recordNeedsReview(p, n))
   const project = {
     goal,
     done,
@@ -54,6 +71,9 @@ export function leadPrompt(p: Board, detailed: boolean, zh: boolean) {
         deliverable: c.deliverable,
         depends: c.depends,
         ...item,
+        ...(p.capabilities?.[c.id]
+          ? { skills: p.capabilities[c.id].skills, calculator: p.capabilities[c.id].calculator }
+          : {}),
         version: count(p, c.id),
         ...(approved ? { excerpt: current(p, c.id)!.text.slice(0, 360) } : {}),
       }
@@ -96,4 +116,49 @@ export function applyProposal(p: Board, suggestion: Proposal): Board {
     at: new Date().toISOString(),
   }
   return { ...next, lead: { ...p.lead, actions: [...(p.lead?.actions ?? []), action] } }
+}
+
+export function bindLeadChat(p: Board, session: string): Board {
+  return loadBoard({ ...p, leadChat: { session } })
+}
+
+function label(p: Board, value: string, fallback: string) {
+  const single = (s: string) => s.replace(/\s+/gu, ' ').trim()
+  const plain = (s: string) => single(s).replace(/[。.!！?？;；\s]+$/u, '')
+  return plain(value) === plain(p.plan.goal) ? fallback : single(value)
+}
+export function chatTitle(p: Board, zh: boolean) {
+  return label(p, p.plan.title, zh ? '当前项目' : 'Current project')
+}
+
+// Keep the everyday chat independent of detailed review consent and project notes.
+export function chatSummary(p: Board, zh: boolean) {
+  const { items, done, total } = agenda(p)
+  const title = chatTitle(p, zh)
+  const names = items.map((i) =>
+    label(p, p.plan.cards.find((c) => c.id === i.id)!.title, zh ? '任务' : 'Task'),
+  )
+  const labels = zh
+    ? { ready: '可开始', blocked: '等待', draft: '草稿', approved: '已确认', stale: '待复核' }
+    : { ready: 'ready', blocked: 'waiting', draft: 'draft', approved: 'approved', stale: 'review' }
+  const groups = new Map<string, string[]>()
+  items.forEach((item, k) => {
+    const status =
+      item.reason === 'revision'
+        ? zh
+          ? '待比较'
+          : 'compare'
+        : item.reason === 'checks'
+          ? zh
+            ? '待修订'
+            : 'revise'
+          : labels[item.state]
+    if (!groups.has(status)) groups.set(status, [])
+    groups.get(status)!.push(names[k])
+  })
+  const progress = Array.from(
+    groups,
+    ([state, list]) => list.join(zh ? '、' : ', ') + ' (' + state + ')',
+  ).join(zh ? '，' : ', ')
+  return [title + ' · ' + done + '/' + total, progress].join('\n')
 }

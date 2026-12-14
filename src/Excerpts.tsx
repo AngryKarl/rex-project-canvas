@@ -228,11 +228,17 @@ export function Source({ bridge, zh, origin }: { bridge?: Bridge; zh: boolean; o
   return (
     <details className="rc-origin">
       <summary data-ui="origin">
-        {zh ? '对话摘录' : 'Chat excerpt'} · {origin.segments.length}
+        {origin.whole
+          ? zh
+            ? '修订原文'
+            : 'Revision source'
+          : (zh ? '对话摘录' : 'Chat excerpt') + ' · ' + origin.segments.length}
       </summary>
       {origin.segments.map((part) => (
         <blockquote key={part.number}>
-          <small>{zh ? '原回答第 ' + part.number + ' 段' : 'Original paragraph ' + part.number}</small>
+          {!origin.whole && (
+            <small>{zh ? '原回答第 ' + part.number + ' 段' : 'Original paragraph ' + part.number}</small>
+          )}
           <p>{part.text}</p>
         </blockquote>
       ))}

@@ -1,5 +1,8 @@
+import { pendingRevision } from './revision.ts'
+import { problems } from './capabilities.ts'
 import {
   activeRecords,
+  assigned as scopedNotes,
   changedInputs,
   chatOutdated,
   count,
@@ -7,6 +10,7 @@ import {
   earlierExcerpts,
   recordNeedsReview,
   statuses,
+  textFor,
   type Board,
   type Note,
 } from './flow.ts'
@@ -23,7 +27,8 @@ export type Item = {
   state: ReturnType<typeof statuses>[string]
   waiting: string[]
   changes: { id: string; was: number; now: number }[]
-  reason?: 'task' | 'notes' | 'evidence' | 'inputs' | 'draft'
+  failed?: number
+  reason?: 'revision' | 'checks' | 'task' | 'notes' | 'evidence' | 'inputs' | 'draft'
 }
 export type Agenda = { goal: string; done: number; total: number; issues: Issue[]; items: Item[] }
 
@@ -59,6 +64,7 @@ function conflicts(card: string, notes: Note[]): Issue[] {
 }
 
 function priority(item: Item) {
+  if (item.reason === 'revision') return 0
   if (item.state === 'approved') return 5
   if (item.waiting.length) return 4
   if (item.reason === 'evidence') return 3
@@ -76,7 +82,7 @@ export function agenda(p: Board): Agenda {
   const issues: Issue[] = []
   const items = p.plan.cards.map(({ id, depends }): Item => {
     const last = current(p, id)
-    const assigned = notes.filter((n) => n.targets.includes(id))
+    const assigned = scopedNotes(p, id)
     const obsolete = assigned.filter((n) => outdated.has(n))
     if (obsolete.length) issues.push({ kind: 'evidence', card: id, notes: obsolete.map((n) => n.id) })
     issues.push(
@@ -100,8 +106,13 @@ export function agenda(p: Board): Agenda {
           }))
       : []
     const item: Item = { id, state: state[id], waiting, changes }
+    const body = textFor(p, id)
+    const failures = body.trim() ? problems(p.capabilities?.[id], body).length : 0
+    if (failures) item.failed = failures
     if (obsolete.length) item.reason = 'evidence'
     else if (waiting.length) item.reason = 'inputs'
+    else if (pendingRevision(p, id)) item.reason = 'revision'
+    else if (failures) item.reason = 'checks'
     else if (item.state === 'draft') item.reason = 'draft'
     else if (last && item.state === 'stale') {
       if (JSON.stringify(last.refs ?? []) !== JSON.stringify(assigned.map((n) => n.id))) item.reason = 'notes'

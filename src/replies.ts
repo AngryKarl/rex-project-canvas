@@ -1,9 +1,11 @@
+import { assertPreset, type SessionProjection } from './preset.ts'
 export type Reply = { id: string; text: string }
 
 type Session = {
   sessionId: string
-  session: {
+  session: SessionProjection & {
     sessionId: string
+    rename?: (title: string) => Promise<unknown>
     getSnapshot(): { sessionId: string; openState: string; removed: boolean }
   }
 }
@@ -75,11 +77,17 @@ function answer(row: unknown, chat: Chat, requiredTurn?: number): Reply | undefi
 
 // Called only by the explicit import action. The native Chat view controls
 // visibility. Do not page through earlier history or retain the view itself.
-export async function readReplies(host: ReplySource, id: string, latestOnly = false): Promise<Reply[]> {
+export async function readReplies(
+  host: ReplySource,
+  id: string,
+  latestOnly = false,
+  calculator?: boolean,
+): Promise<Reply[]> {
   if (!id.trim()) throw Error('Missing session')
   return host.sessions.using(id, { source: 'controllerOperation' }, async (ref) => {
     const binding = await ref.ready
     if (binding.sessionId !== id || binding.session.sessionId !== id) throw Error('Session changed')
+    if (calculator !== undefined) assertPreset(binding.session, calculator)
     const state = binding.session.getSnapshot()
     if (state.sessionId !== id || state.openState !== 'open' || state.removed)
       throw Error('Session unavailable')

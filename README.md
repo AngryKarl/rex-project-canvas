@@ -1,19 +1,64 @@
 # REX Project Canvas
 
-**总 Agent 建议修改预算，哪些结论要重看？** 在 DeepSeek Harness 里，把目标拆成几张相连的任务卡。确认修改前，画布会先标出受影响的路径。
+**在 DSH 里和总 Agent 直接聊，回到画布确认每一步。** 把目标拆成任务卡，按需分配资料和工具。条件有变，只复核受影响的结论。
 
-An unofficial, community-maintained plugin for DeepSeek Harness (DSH). Turn a goal into an editable canvas, draft separate native chats and see which conclusions need another look when an input changes. [English guide](#english-guide)
+An independent community plugin for DeepSeek Harness (DSH). Chat with your project lead in DSH, turn a goal into connected tasks and see which decisions to revisit when something changes. [English guide](#english-guide)
 
-[下载离线体验页](https://github.com/AngryKarl/rex-project-canvas/releases/download/v0.7.0/try.html) · [下载 DSH 插件](https://github.com/AngryKarl/rex-project-canvas/releases/download/v0.7.0/rex-project-canvas-0.7.0.tgz) · [校验文件](https://github.com/AngryKarl/rex-project-canvas/releases/download/v0.7.0/SHA256SUMS) · [反馈](https://github.com/AngryKarl/rex-project-canvas/issues)
+**公开版 0.10.1**　[下载离线体验页](https://github.com/AngryKarl/rex-project-canvas/releases/download/v0.10.1/try.html) · [下载 DSH 插件](https://github.com/AngryKarl/rex-project-canvas/releases/download/v0.10.1/rex-project-canvas-0.10.1.tgz) · [校验文件](https://github.com/AngryKarl/rex-project-canvas/releases/download/v0.10.1/SHA256SUMS) · [反馈](https://github.com/AngryKarl/rex-project-canvas/issues)
 
-![总 Agent 预览预算验收要求的修改，画布指向综合判断和活动方案](docs/lead.png)
+![书店读书会项目的场地、预算、报名风险并行推进，汇合为一份活动方案](docs/lead.png)
+
+截图使用合成项目。原生对话示例来自隔离的 DSH 宿主，回复为模拟内容。
+
+## 从一句目标开始
+
+试试「为社区播客评估试播可行性，首期仅招募夜班通勤者，渠道不投付费广告，交付试播立项建议。」
+
+1. 点 **新项目** 输入目标，再点 **总 Agent 编排** 查看编排范围。只想在本机试一遍时，选「预览本地拆解」。这条路径使用固定规则，无需模型。
+2. 使用 DSH 时，先选工作区，再点「新建 DSH 编排草稿」。检查后亲自发送。回复完成后，回到 **继续编排 → 读取最新方案**。这里只读取编排会话的最新一轮。也可粘贴回复。缺失节点、循环依赖或非原文记忆会被拒绝。
+3. 展开节点，调整分工、交付物和验收要求。记忆默认不勾选。确认原文与接收者后点「确认创建」，随后在画布上调整连线。默认向各节点提供简报。创建后可以按节点收窄范围。请勿把保密内容放进共享目标。
+4. 确认简报，分别处理就绪的分支。若新简报不再包含已选摘录，总 Agent 会提醒你复核。请从新版简报逐字摘录后保存，或停用旧记忆。即使只改接收者，摘录与依据仍会关联。系统核对连续原文和数字边界，仍需人工检查否定、限定条件和任务设置。
+5. 点 **总 Agent** 进入这个项目的 DSH 原生对话。首次按需选择工作区，开场摘要可改可删，发送由你决定。回到画布再点同一按钮，继续原对话。
+
+**待办** 负责查看进度、定位问题和正式评审。点标题旁的复制图标，把最新进度粘贴给总 Agent。摘要只取项目和节点名称、进度与状态，名称也可能包含原目标或资料。画布不会把后续变化自动写进对话，也不会从日常聊天自动修改项目。离线版保留待办和复制功能。
+
+![在标准 DSH 对话中询问总 Agent，读书会这周先做什么](docs/chat.png)
+
+### 给一个节点设置能力
+
+双击「成本」节点，进入 **设置 → Agent 能力**。试着用两段录音各 18 分钟和 12 分钟、每分钟 2.5 元、整单减 5 元的虚构报价做一次复核。
+
+1. 勾选「允许四则计算」和「成本复核」。在任务中写明调用计算器核算总额。四种内置 Skill 可以组合，点开便能看到加入任务的文字。程序不加载个人技能文件。
+2. 在「传给 Agent 的资料」里选择要带入的目标、直接上游正文和已分配记录。取消某条输入会一并隐藏以它为依据的记录。依赖仍需确认。任务文字和其他成果可能复述这些信息，请展开「任务预览」核对。
+3. 将上限设为 120，必备标题填「核算」，必填词填「元」，禁用词填「保底」。保存后新建 DSH 草稿。核算结果应为 70 元。试着删掉「元」，画布会阻止确认，待办会列出问题。补齐后仍需亲自确认。
+4. 每次确认都留存当时的设置和输入版本。更改设置后需要复核相关成果，旧会话可追溯，重新选取回复请新建草稿。总 Agent 能建议修改任务、成果要求或确认标准，工具权限和验收规则由你控制。
+
+标题须独占一行且各出现一次，可用 Markdown 井号标题。字符数按去除首尾空白后的 Unicode 码点计算，包含内部空白。词语按 NFKC 规范化，忽略大小写、空白与格式控制符，按连续子串匹配。自动验收检查形式，数字真实性、逻辑和依据仍由人判断。尤其要查验模型有没有把必填词当作尾注，或直接拼在一起。
+
+### 修订一份成果
+
+1. 在正文旁点 **修订**。失败项已带入，可以补一句意见。预览后点 **在 DSH 修订**，核对工作区，在独立对话里发送。节点原有的对话保持不变。
+2. 从画布或待办回到这张卡，点 **查看修订 → 读取修订**。并排看两稿，窄窗上下看。可回对话继续改，也可保留原稿。离线时复制任务并粘贴修订稿。
+3. **采用修订** 只替换草稿。在编辑、再次发起修订或确认前可以撤回。**确认这版** 才生成供下游使用的新版本。
+
+资料范围有变化、旧稿来源不明时，默认不附原稿。手动勾选前先查验旧稿。候选只在当前视图暂存。原生对话中出现更新后，请重新读取再比较。
+
+![核对试销成本口径，对照原稿和修订稿后决定是否采用](docs/revision.png)
+
+### DSH 会话权限
+
+编排、总 Agent 对话与评审、默认任务使用 **REX Canvas** 文本预设。授权计算的节点新建对话时使用 **REX Canvas Calculator**，只开放本包的 `rex_calculate`。两种预设都会屏蔽继承的工具。画布在创建时核验预设，无法确认时停止填入草稿。旧会话保留原设置。发送前核对预设和工作区，切换模式后重新检查。普通会话的默认模式保持不变。
+
+升级后请新建会话。算式写在回复里并不能证明模型使用了工具，可在 DSH「轨迹」里核对独立的工具行和参数。若宿主提示需要重启，请先保留工作。
+
+如果更新后无法新建草稿，请在 **插件 → @rex/project-canvas** 核对画布和两个 Agent 预设共三个组件是否都在运行。若预设尚未启用，保存画布后只关闭并重新启用这个插件，再回到 REX Canvas 新建草稿。
 
 ## 让总 Agent 评审一次项目
 
-打开顶部的 **总 Agent**。本地待办会先列出能处理的草稿和变更。点一行直达卡片，点依据提醒进入对应的项目记录。试着把「报名上限 18 人」和「报名上限 12 人」分别记成两条决策，分给同一个节点。总 Agent 会提示核对，取舍由你决定。此规则只比较同一接收节点中同名、同单位的简单数值，排除停用、未分配及依据过期的记录。
+打开顶部的 **待办**。这里会先列出能处理的草稿和变更。点一行直达卡片，点依据提醒进入对应的项目记录。试着把「报名上限 18 人」和「报名上限 12 人」分别记成两条决策，分给同一个节点。总 Agent 会提示核对，取舍由你决定。此规则只比较同一接收节点中同名、同单位的简单数值，排除停用、未分配及依据过期的记录。
 
 1. **预览范围**　默认提供已确认的简报全文（没有确认版时用原始目标）、任务设置、依赖、进度和版本等信息。任务设置可能仍含原目标。只有勾选补充内容，才会附上其他当前已确认成果的前 360 个 UTF-16 代码单元和有效的已分配决策正文。对话记录、项目记忆、草稿及决策理由不会作为独立字段附上。
-2. **取得建议**　在 DSH 核对工作区，点「新建 DSH 评审草稿」。由你发送，回答完成后回到总 Agent，点击「读取最新建议」。新建评审会绑定新会话。离线页可直接填写修改建议，或复制预览内容到自己的对话再粘贴回复。
+2. **取得建议**　在 DSH 核对工作区，点「新建 DSH 评审草稿」。由你发送，回答完成后回到待办，点击「读取最新建议」。新建评审会绑定新会话。离线页可直接填写修改建议，或复制预览内容到自己的对话再粘贴回复。
 3. **看清影响再确认**　对照修改前后内容、理由和画布上的影响路径。每次只能改一张卡的任务、交付内容或验收要求。点「暂不修改」保留原样。确认后可在画布左上角撤销配置，修改记录保留。涉及的成果需要重新复核，其他分支沿用原版本。
 
 在离线示例完成第一次交付后，进入「手动提议或粘贴回复」，试着粘贴下面的回答。预算、综合判断和活动方案需要重审，场地和报名风险仍可沿用。
@@ -64,7 +109,7 @@ An unofficial, community-maintained plugin for DeepSeek Harness (DSH). Turn a go
 
 ![在新项目对话框里输入一条供应商比选目标](docs/goal.png)
 
-本地规则根据中英文目标生成 5–6 张卡片。无法识别的目标会得到一个通用起点。打开「设置」修改任务、成果要求、检查标准和输入。检查标准供人审阅，软件只检查依赖与版本状态。阶段类目标会先分头准备，再在综合节点核对顺序。
+本地规则根据中英文目标生成 5–6 张卡片。无法识别的目标会得到一个通用起点。打开「设置」修改任务、成果要求、检查标准和输入。检查标准供人审阅，自动验收项需在 Agent 能力里单独设置。阶段类目标会先分头准备，再在综合节点核对顺序。
 
 ## 在 DSH 中使用
 
@@ -74,10 +119,10 @@ An unofficial, community-maintained plugin for DeepSeek Harness (DSH). Turn a go
 
 ~~~sh
 shasum -a 256 -c SHA256SUMS
-dsh plugin --profile desktop add "file:$PWD/rex-project-canvas-0.7.0.tgz" --offline --ignore-scripts
+dsh plugin --profile desktop add "file:$PWD/rex-project-canvas-0.10.1.tgz" --offline --ignore-scripts
 ~~~
 
-按宿主提示启用更新。在侧栏打开 **REX Canvas**，确认简报，在可开始的卡片中检查「任务预览」和目标工作区。点击「新建 DSH 草稿」，画布会打开一个原生会话，填入当前简报、任务、交付要求、检查标准和已确认的直接上游内容。
+按宿主提示启用更新。在侧栏打开 **REX Canvas**，确认简报，在可开始的卡片中检查「任务预览」和目标工作区。点击「新建 DSH 草稿」，画布会打开一个原生会话，填入任务、交付要求、检查标准以及允许传入的目标、记录和已确认的上游内容。
 
 ![隔离的 DSH Desktop Host 中，由场地节点准备的未发送草稿](docs/draft.png)
 
@@ -91,27 +136,35 @@ dsh plugin --profile desktop remove @rex/project-canvas
 
 ## 升级与兼容
 
-0.7.0 会沿用同一来源的 0.6 项目。没有新版数据时，会复制可读取的 0.5 项目，保留旧版独立副本。请避免在两个版本或窗口同时编辑。更换设备、页面路径、宿主端口或浏览器可能形成不同的存储区。升级前请另存模板和交付稿。旧会话缺少输入版本时，仍可打开查看，请新建草稿后再使用段落选取。
+0.10.1 沿用同一来源的 0.6 至 0.9 项目。请避免用旧版覆盖含有新版设置的项目。没有新版数据时，会复制可读取的 0.5 项目，保留旧版独立副本。请避免在两个版本或窗口同时编辑。更换设备、页面路径、宿主端口或浏览器可能形成不同的存储区。升级前请另存模板和交付稿。旧会话缺少输入版本时，仍可打开查看，请新建草稿后再使用段落选取。
 
-总 Agent 只在点击「读取最新建议」后检查绑定评审会话的最后一轮。未完成、被中断或格式不符时不回退到旧建议。项目上下文改变后需新建评审。节点在主动点击「从对话选取」时才会读取该绑定会话，列出宿主当前已加载的最近至多 20 条可用完整回答。取消不写入画布。若会话输入已变化，请新建草稿。已摘录的文字会保留原文匹配的来源，改写后无法匹配的段落会失去引用。确认前请自行核对事实，任务输入快照只记录画布准备的内容，无法反映你在 DSH 发送前的编辑。
+在待办中点击「读取最新建议」才会检查绑定评审会话的最后一轮。未完成、被中断或格式不符时不回退到旧建议。项目上下文改变后需新建评审。节点在主动点击「从对话选取」时才会读取该绑定会话，列出宿主当前已加载的最近至多 20 条可用完整回答。取消不写入画布。若会话输入已变化，请新建草稿。已摘录的文字会保留原文匹配的来源，改写后无法匹配的段落会失去引用。确认前请自行核对事实，任务输入快照只记录画布准备的内容，无法反映你在 DSH 发送前的编辑。
 
 ## 数据边界
 
 - 画布用当前页面来源的 localStorage 保存目标、配置、布局、草稿、版本、项目记录、摘录、输入版本和来源会话及消息编号。存储为明文，同一来源的代码可能读取。更换来源、移动体验页或清除存储都可能影响可见性。使用一个编辑窗口并及时导出。
-- 「导出模板」包含**原始目标、名称、所有卡片配置和连线**。修改简报不会清除原始目标。已采纳的新配置会随模板导出。模板不带修改理由、项目记录、成果、会话编号、布局和版本历史。导入会新建项目。分享模板前请逐项检查 JSON。
-- Markdown 包含各节点当前已确认的正文，包括你保留的摘录。项目记录与会话编号不单独导出，写进正文的内容会一同交付。两种导出都不能恢复全部历史。删除项目不会删除已下载的文件、旧版存储或 DSH 会话。
+- 「导出模板」包含**原始目标、名称、各卡任务、成果要求、确认标准和连线**。修改简报不会清除原始目标。已采纳的新配置会随模板导出。模板不带本地能力设置、工具授权、自动验收项、修改理由、项目记录、成果、会话编号、布局和版本历史。导入会新建项目。分享模板前请逐项检查 JSON。
+- Markdown 包含各节点当前已确认的正文，包括对某些节点隐藏的上游原文和你保留的摘录。项目记录与会话编号不单独导出，写进正文的内容会一同交付。两种导出都不能恢复全部历史。删除项目不会删除已下载的文件、旧版存储或 DSH 会话。
 - 画布不自动发送消息、执行工具、抓取对话或请求外部模型。进入 DSH 后草稿由宿主管理。请使用可分享的输入，并检查导入的模板及上游内容。详见 [SECURITY.md](SECURITY.md)。
 
 ## English guide
 
-Download [try.html](https://github.com/AngryKarl/rex-project-canvas/releases/download/v0.7.0/try.html) and open it locally in a recent desktop Chromium browser. Choose **More → English** if needed. The sample runs offline. The UI language switch keeps your project text intact.
+**Project lead.** In DSH, open **Project lead** for the project's native chat. Pick a workspace when needed. The first draft is an editable progress snapshot. Subsequent visits reopen that chat without changing unsent text. Use the copy icon in **Tasks** to share updated progress manually. Chat and formal review are separate. Offline, use **Tasks** without a host connection.
+
+**Revisions.** Choose **Revise** beside a draft. Review the failed checks and optional feedback, then send the draft in a separate DSH chat. Reopen the card, choose **Review → Read revision**, and compare both texts. **Use revision** replaces only the draft. Undo before editing it, starting another revision or approving it. Approval is a separate action. Older drafts with uncertain scope are excluded unless explicitly selected.
+
+**Planning.** Start a new project, enter a goal and select **Plan with lead**. Preview the rule-based local plan or choose a workspace, prepare a DSH planning draft, send it yourself and return to **Resume plan → Read latest plan**. Edit responsibilities, outputs and checks before creating the canvas. Memories are optional quotes from the shared goal. Assign them explicitly. If a quote disappears from the approved brief, review or retire it before using the affected cards. Planning and lead chats use the text-only REX Canvas preset. After upgrading, confirm all three plugin components are running. If the preset is inactive, save changes and toggle only this plugin off and back on. Start a fresh draft.
+
+Open a card and choose **Settings → Agent capabilities**. Combine up to four built-in prompt methods, narrow the goal, direct inputs and journal scope, and set a length limit, standalone headings, required phrases or excluded phrases. Approval and export require passing the configured checks. People still verify the facts. Enabling arithmetic selects **REX Canvas Calculator** for the next native draft. Existing chats retain their original permissions. Verify tool calls in the native trace. A formula in a response does not establish that the calculator ran. A changed configuration requires rechecking affected versions.
+
+Download [try.html](https://github.com/AngryKarl/rex-project-canvas/releases/download/v0.10.1/try.html) and open it locally in a recent desktop Chromium browser. Choose **More → English** if needed. The sample runs offline. The UI language switch keeps your project text intact.
 
 1. Click **New project** and try “Plan a community podcast launch. Compare audiences, costs and distribution. Deliver a launch brief.” Local rules produce a starting graph, with a generic fallback. Edit the tasks, review criteria and dependencies.
 2. Approve the brief. In DSH, check the workspace, preview the text and choose **Draft in DSH**. You decide when to send. In the offline demo, use **Copy brief** instead.
 3. In DSH, use **Select from chat** to append only chosen paragraphs from a completed answer. You can also paste your findings. Approve each result, review the synthesis and export Markdown. Change one input and see dependent cards request a recheck. Unrelated branches stay approved.
 4. For the plugin, use the checksum and installation commands above in the directory containing the release assets. Open **REX Canvas** from the DSH sidebar. The tested host is macOS Desktop Host 0.2.2-rc.2. Model execution and costs depend on your DSH configuration.
 
-Open **Project lead** for prioritized next actions and possible decision conflicts. The local check compares distinct values with matching labels and units assigned to the same card. In DSH, preview the review prompt, choose the workspace, create a new draft and send it yourself. **Read latest suggestion** reads only the last turn of the bound review chat. An incomplete or invalid reply cannot revive an earlier proposal.
+Open **Tasks** for prioritized next actions and possible decision conflicts. The local check compares distinct values with matching labels and units assigned to the same card. In DSH, preview the review prompt, choose the workspace, create a new draft and send it yourself. **Read latest suggestion** reads only the last turn of the bound review chat. An incomplete or invalid reply cannot revive an earlier proposal.
 
 A review includes the full approved brief or original goal, card settings, links, progress and versions. Opt in to include short excerpts from current approvals and assigned, current decisions. The offline editor accepts a manual change or one JSON reply like the example above. Compare the proposed change and the highlighted path. Apply one task, deliverable or acceptance criterion at a time. The board keeps previous approvals and records the rationale locally. Recheck affected cards before exporting. Applied settings become part of exported templates.
 
@@ -119,9 +172,9 @@ Use **Journal** to save facts or decisions with a rationale. Pick recipients exp
 
 The native picker reads up to 20 recent completed answers from the currently loaded portion of the bound chat on request. Check the original passage in the approved version and reopen its source chat. The host opens the conversation, while passage numbers remain on the board. The offline page supports manual entry.
 
-Version 0.7 reuses 0.6 storage on the same origin. With no newer data, readable 0.5 boards are copied to a separate key. Avoid simultaneous edits in multiple tabs or versions. Earlier native chats require a new draft for excerpt selection.
+Version 0.10 reuses 0.6 through 0.9 storage on the same origin. With no newer data, readable 0.5 boards are copied to a separate key. Avoid simultaneous edits in multiple tabs or versions. Earlier native chats require a new draft for excerpt selection.
 
-The canvas stores plain text locally per origin. A template includes the original goal and configured tasks, even after a brief revision. It excludes results and chat IDs. Markdown contains approved content. Neither format is a full backup. Review exports before sharing. Removing a board leaves DSH chats in place.
+The canvas stores plain text locally per origin. A template includes the original goal and configured tasks, even after a brief revision. It excludes tool permissions, methods, input filters, automatic checks, results and chat IDs. Markdown contains approved content. Neither format is a full backup. Review exports before sharing. Removing a board leaves DSH chats in place.
 
 ## Build and test
 
@@ -133,18 +186,24 @@ npx playwright install chromium
 npm run check
 ~~~
 
-Outputs are in **out/**. Tests exercise the planner, version handoffs, disabled exports, template isolation and the offline UI. Run **npm run smoke -- --screenshots** to regenerate the offline board and goal images. The DSH screenshots come from a disposable Desktop Host profile. A local scripted adapter supplied fictional answers for the excerpt and revision tests. No paid model was used.
+Outputs are in **out/**. Tests exercise the planner, version handoffs, disabled exports, template isolation and the offline UI. Run **npm run smoke -- --screenshots** to regenerate the offline board and goal images. The DSH screenshots come from a disposable Desktop Host profile. A local scripted adapter supplied fictional answers for the chat, excerpt and revision examples. Those automated tests use no paid model.
 
 | File | Responsibility |
 | --- | --- |
 | [planner.ts](src/planner.ts) | Parse goals and validate imported graphs of 3–6 cards |
+| [capabilities.ts](src/capabilities.ts) | Validate node settings, compile methods and test acceptance rules |
+| [calculator-preset.ts](src/calculator-preset.ts) | Register the calculator with its own content-addressed guard on host upgrades |
+| [calculate.ts](src/calculate.ts) | Evaluate bounded decimal arithmetic with exact fractions |
 | [flow.ts](src/flow.ts) | Track versioned approvals, propagate changes and prepare handoffs |
 | [Canvas.tsx](src/Canvas.tsx) | Render, navigate, connect and move cards |
 | [Records.tsx](src/Records.tsx) | Assign project memories and review the evidence behind decisions |
 | [replies.ts](src/replies.ts) and [Excerpts.tsx](src/Excerpts.tsx) | Filter assistant answers, select passages and reopen the original session |
 | [agenda.ts](src/agenda.ts) | Prioritize work, changes and decision conflicts |
 | [Lead.tsx](src/Lead.tsx), [lead.ts](src/lead.ts) and [proposal.ts](src/proposal.ts) | Preview the review scope, validate one edit and check the project again before applying it |
+| [revision.ts](src/revision.ts) and [Revision.tsx](src/Revision.tsx) | Compare drafts, track sources and undo a revision before approval |
 | [impact.ts](src/impact.ts) | Trace changes and preview downstream paths |
+| [PlanningView.tsx](src/PlanningView.tsx) and [orchestrate.ts](src/orchestrate.ts) | Edit a proposed plan and select goal excerpts before creating a board |
+| [preset.ts](src/preset.ts) and [guard.ts](src/guard.ts) | Check the session preset and restrict tool use within that preset |
 | [client.tsx](src/client.tsx) | Register the DSH panel, create drafts and reopen sessions |
 | [App.tsx](src/App.tsx) | Edit projects, review results and handle local persistence |
 

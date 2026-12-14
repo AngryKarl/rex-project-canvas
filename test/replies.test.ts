@@ -165,3 +165,8 @@ test('project review never falls back to an earlier turn when the latest is unus
   assert.deepEqual(await readReplies(host, 'bound', true), [])
   assert.equal((await readReplies(host, 'bound')).length, 1)
 })
+
+test('revision reads require the original preset before inspecting conversation content', async () => {
+  const { host } = source([reply(1)], [completed(1)])
+  await assert.rejects(readReplies(host, 'bound', true, false), /preset/)
+})

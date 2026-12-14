@@ -174,3 +174,10 @@ test('separates trailing purpose, a deliverable label and conjunctions in the su
   assert.equal(en.cards.at(-1)?.title, 'memo')
   assert.match(en.cards[0].task, /organizers can choose/)
 })
+
+test('an extra sentence after the requested deliverable remains part of the brief only', () => {
+  const goal = '书店周末活动，比较预算、场地和报名风险，输出执行建议。读本支出上限 200 元。'
+  const p = planGoal(goal)
+  assert.equal(p.goal, goal)
+  assert.equal(p.cards.at(-1)?.title, '执行建议')
+})

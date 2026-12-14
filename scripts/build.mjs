@@ -18,6 +18,20 @@ const assets = {
   './icon': './icon.svg',
   './locale/*.json': './locale/*.json',
 }
+const hostOptions = { platform: 'node', format: 'esm', minify: false }
+function hostModule(name, code) {
+  const digest = createHash('sha256').update(code).digest('hex').slice(0, 16)
+  const file = './' + name + '-' + digest + '.js'
+  writeFileSync('dist/' + file, code)
+  return file
+}
+const guard = await bundle('src/guard.ts', hostOptions)
+const guardFile = hostModule('guard', guard.code)
+const calcPreset = await bundle('src/calculator-preset.ts', {
+  ...hostOptions,
+  define: { GUARD_FILE: JSON.stringify(guardFile) },
+})
+const calcPresetFile = hostModule('calc-preset', calcPreset.code)
 json('dist/package.json', {
   name: '@rex/project-canvas',
   version,
@@ -26,6 +40,7 @@ json('dist/package.json', {
   engines: { dsh: '0.2.2-rc.2', node: '>=24.16.0' },
   exports: {
     ...assets,
+    './guard': guardFile,
     './canvas': './canvas/index.js',
     './canvas/package.json': './canvas/package.json',
     './canvas/icon': './canvas/icon.svg',
@@ -56,7 +71,22 @@ json('dist/canvas/package.json', {
 })
 writeFileSync(
   'dist/cordis.patch.yml',
-  '- insert:\n    - id: rex-project-canvas\n      name: ./canvas/index.js\n',
+  `- insert:
+    - id: rex-canvas-preset
+      name: '@deepseek-ai/dsh-agent-preset'
+      config:
+        id: rex-canvas
+        name: REX Canvas
+        description: Text responses for project cards and reviews
+        order: 90
+        plugins:
+          - id: rex-text-only
+            name: '@rex/project-canvas/guard'
+    - id: rex-canvas-calc-preset
+      name: ${calcPresetFile}
+    - id: rex-project-canvas
+      name: ./canvas/index.js
+`,
 )
 writeFileSync('dist/canvas/index.js', 'export function apply(){}\n')
 copyFileSync('LICENSE', 'dist/LICENSE')
