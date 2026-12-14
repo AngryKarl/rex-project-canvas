@@ -1,0 +1,294 @@
+.rex-canvas {
+  position: absolute;
+  inset: 0;
+  isolation: isolate;
+  color: var(--ink, #172f2c);
+  --rex-muted: var(--muted, #64736e);
+  --rex-paper: var(--paper, #fff);
+  --rex-line: var(--line, #dfe6e2);
+  --rex-accent: var(--accent, #08765b);
+  --rex-wash: var(--wash, #e8f5ee);
+  --rex-dot: color-mix(in srgb, var(--rex-muted) 23%, transparent);
+  --rex-edge: color-mix(in srgb, var(--rex-muted) 52%, var(--rex-line));
+  --rex-shadow: 0 2px 3px #102e2205, 0 5px 16px #102e2208;
+  --xy-edge-stroke: var(--rex-edge);
+  --xy-edge-stroke-width: 1.8;
+  --xy-connectionline-stroke: var(--rex-accent);
+  --xy-connectionline-stroke-width: 2;
+  --xy-attribution-background-color: transparent;
+}
+.rex-canvas .react-flow__attribution {
+  margin: 7px 11px;
+  font-size: 10px;
+}
+.rex-canvas .react-flow__attribution a {
+  color: var(--rex-muted);
+}
+.rex-canvas .react-flow__edge-path {
+  transition: stroke 150ms;
+}
+.rex-canvas .rex-edge-focus .react-flow__edge-path {
+  stroke: var(--rex-accent);
+  stroke-width: 2.3;
+}
+.rex-canvas .rex-card {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  padding: 14px 17px 10px;
+  border: 1px solid var(--rex-line);
+  border-radius: 15px;
+  background: var(--rex-paper);
+  box-shadow: var(--rex-shadow);
+  transition:
+    border-color 150ms,
+    box-shadow 150ms;
+  text-align: left;
+}
+.rex-canvas .rex-card:hover {
+  border-color: color-mix(in srgb, var(--rex-muted) 44%, var(--rex-line));
+  box-shadow: 0 5px 22px #102e2212;
+}
+.rex-canvas .react-flow__node:is(.selected, :focus-visible, .dragging) .rex-card {
+  border-color: var(--rex-accent);
+  box-shadow:
+    0 0 0 1px var(--rex-accent),
+    0 0 0 5px color-mix(in srgb, var(--rex-accent) 11%, transparent);
+}
+.rex-canvas .rex-card-role,
+.rex-canvas .rex-card-footer,
+.rex-canvas .rex-card-state,
+.rex-canvas .rex-canvas-tools {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+.rex-canvas .rex-card-role {
+  gap: 8px;
+  color: var(--rex-muted);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.055em;
+  text-transform: uppercase;
+  --role-color: var(--rex-accent);
+}
+.rex-canvas .rex-card[data-role='brief'] .rex-card-role {
+  --role-color: color-mix(in srgb, #5182b5 82%, currentColor);
+}
+.rex-canvas .rex-card[data-role='review'] .rex-card-role {
+  --role-color: color-mix(in srgb, #8b73b8 82%, currentColor);
+}
+.rex-canvas .rex-card[data-role='result'] .rex-card-role {
+  --role-color: color-mix(in srgb, #b88731 82%, currentColor);
+}
+.rex-canvas .rex-card-role span {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
+  color: var(--role-color);
+  background: color-mix(in srgb, currentColor 10%, var(--rex-paper));
+}
+.rex-canvas .rex-card-title,
+.rex-canvas .rex-card-task {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+.rex-canvas .rex-card-title {
+  margin-top: 9px;
+  font-size: 18px;
+  font-weight: 650;
+  letter-spacing: -0.018em;
+  line-height: 22px;
+  flex-shrink: 0;
+}
+.rex-canvas .rex-card-description {
+  container: rex-description / size;
+  flex: 1;
+  overflow: hidden;
+  margin-top: 5px;
+}
+.rex-canvas .rex-card-task {
+  font-size: 14px;
+  line-height: 22px;
+  color: var(--rex-muted);
+}
+@container rex-description (height < 36px) {
+  .rex-canvas .rex-card-task {
+    -webkit-line-clamp: 1;
+  }
+}
+.rex-canvas .rex-card-footer {
+  margin-top: auto;
+  padding-top: 8px;
+  justify-content: space-between;
+}
+.rex-canvas .rex-card-state {
+  color: var(--rex-muted);
+  gap: 6px;
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 500;
+}
+.rex-canvas .rex-card[data-status='ready'] .rex-card-state,
+.rex-canvas .rex-card[data-status='approved'] .rex-card-state {
+  color: var(--rex-accent);
+}
+.rex-canvas .rex-card[data-status='draft'] .rex-card-state,
+.rex-canvas .rex-card[data-status='stale'] .rex-card-state {
+  color: color-mix(in srgb, #bd7926 72%, currentColor);
+}
+.rex-canvas .rex-card-dot {
+  margin-inline: 3px;
+  width: 8px;
+  height: 8px;
+  background: currentColor;
+  border-radius: 50%;
+  box-shadow: 0 0 0 3px var(--rex-wash);
+}
+.rex-canvas .rex-card .react-flow__handle {
+  display: grid;
+  place-items: center;
+  width: 11px;
+  height: 11px;
+  background: var(--rex-paper);
+  box-sizing: border-box;
+  border: 2px solid var(--rex-edge);
+}
+.rex-canvas .react-flow__handle::before {
+  content: '';
+  position: absolute;
+  inset: -7px;
+}
+.rex-canvas .react-flow__node.selected .react-flow__handle,
+.rex-canvas .rex-card .react-flow__handle:is(:hover, .connectingfrom, .connectingto) {
+  border-color: var(--rex-accent);
+  background: var(--rex-wash);
+}
+.rex-canvas .rex-card .react-flow__handle:is(:hover, .connectingfrom, .connectingto) {
+  box-shadow: 0 0 0 5px color-mix(in srgb, var(--rex-accent) 14%, transparent);
+}
+.rex-canvas .rex-canvas-tools {
+  position: absolute;
+  z-index: 5;
+  bottom: 18px;
+  left: 18px;
+  padding: 4px;
+  gap: 2px;
+  background: var(--rex-paper);
+  border: 1px solid var(--rex-line);
+  border-radius: 12px;
+  box-shadow: var(--rex-shadow);
+}
+.rex-canvas .rex-canvas-tools > span {
+  height: 18px;
+  width: 1px;
+  margin-inline: 4px;
+  background: var(--rex-line);
+}
+.rex-canvas .rex-canvas-tools output {
+  text-align: center;
+  font-size: 12px;
+  font-weight: 550;
+  font-variant-numeric: tabular-nums;
+  min-width: 40px;
+}
+.rex-canvas .rex-card-open,
+.rex-canvas .rex-canvas-tools button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  background: transparent;
+  border: 0;
+  border-radius: 7px;
+  padding: 0;
+  color: inherit;
+  width: 32px;
+  height: 32px;
+  font: inherit;
+  cursor: pointer;
+  transition:
+    background-color 150ms,
+    color 150ms;
+}
+.rex-canvas .rex-card-open {
+  position: relative;
+  margin-right: -7px;
+  padding-inline: 7px;
+  width: auto;
+  height: 29px;
+  font-size: 13px;
+  font-weight: 550;
+}
+.rex-canvas .rex-card-open::before {
+  content: '';
+  position: absolute;
+  inset: -6px -3px;
+}
+.rex-canvas .rex-card-open:hover,
+.rex-canvas .rex-canvas-tools button:enabled:hover {
+  background: var(--rex-wash);
+  color: var(--rex-accent);
+}
+.rex-canvas button:focus-visible {
+  outline: 2px solid var(--rex-accent);
+  outline-offset: 1px;
+}
+.rex-canvas .rex-canvas-tools button:disabled {
+  opacity: 0.34;
+  cursor: default;
+}
+.rex-canvas[data-compact='true'] .rex-card {
+  padding: 8px 15px 6px;
+}
+.rex-canvas[data-compact='true'] .rex-card-role span {
+  width: 20px;
+  height: 20px;
+}
+.rex-canvas[data-compact='true'] .rex-card-title {
+  margin-top: 4px;
+  line-height: 20px;
+}
+.rex-canvas[data-compact='true'] .rex-card-description {
+  margin-top: 3px;
+}
+.rex-canvas[data-compact='true'] .rex-card-task {
+  line-height: 18px;
+}
+.rex-canvas[data-compact='true'] .rex-card-footer {
+  padding-top: 0;
+}
+@media (max-width: 900px) {
+  .rex-canvas .rex-canvas-tools {
+    inset: 14px 14px auto auto;
+  }
+}
+@media (max-width: 536px) {
+  .rex-canvas .rex-canvas-tools {
+    inset: 50% 5px auto auto;
+    transform: translateY(-50%);
+    flex-direction: column;
+    padding: 2px;
+  }
+  .rex-canvas .rex-canvas-tools output {
+    min-width: 32px;
+    font-size: 10px;
+  }
+  .rex-canvas .rex-canvas-tools > span {
+    width: 18px;
+    height: 1px;
+    margin: 2px 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .rex-canvas * {
+    transition: none !important;
+    animation: none !important;
+  }
+}

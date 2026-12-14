@@ -1,0 +1,163 @@
+import assert from 'node:assert/strict'
+import { randomUUID } from 'node:crypto'
+import { mkdir } from 'node:fs/promises'
+import { text } from 'node:stream/consumers'
+import { fileURLToPath } from 'node:url'
+import { chromium } from 'playwright'
+
+const browser = await chromium.launch({
+  headless: true,
+  executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE || undefined,
+})
+try {
+  const context = await browser.newContext({
+    viewport: { width: 1440, height: 900 },
+    locale: 'zh-CN',
+    colorScheme: 'light',
+    offline: true,
+    serviceWorkers: 'block',
+    reducedMotion: 'reduce',
+    acceptDownloads: true,
+  })
+  const requests = []
+  const errors = []
+  context.on('request', (req) => {
+    if (!/^(file|blob|data):/.test(req.url())) requests.push(req.url())
+  })
+  const page = await context.newPage()
+  page.setDefaultTimeout(8000)
+  page.on('websocket', (socket) => requests.push(socket.url()))
+  page.on('pageerror', (error) => errors.push(error.message))
+  page.on('console', (message) => {
+    if (message.type() === 'error') errors.push(message.text())
+  })
+
+  const ui = (name) => page.locator(`[data-ui="${name}"]`)
+  const card = (id) => page.locator(`[data-card-id="${id}"]`)
+  const state = (id, status) => page.locator(`[data-card-id="${id}"][data-status="${status}"]`).waitFor()
+  const goal = '比较三家物流商的时效、价格和服务，输出选型建议'
+  async function download(button, name) {
+    const [file] = await Promise.all([page.waitForEvent('download'), button.click()])
+    assert.equal(file.suggestedFilename(), name)
+    return text(await file.createReadStream())
+  }
+  async function screenshot(name) {
+    await page.mouse.move(0, 0)
+    await page.evaluate(async () => {
+      await document.fonts.ready
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+    })
+    await page.screenshot({
+      path: fileURLToPath(new URL(`../docs/${name}.png`, import.meta.url)),
+      animations: 'disabled',
+      caret: 'hide',
+    })
+  }
+
+  await page.goto(new URL('../out/try.html', import.meta.url).href)
+  await state('brief', 'ready')
+  const capture = process.argv.includes('--screenshots')
+  if (capture) {
+    await mkdir(new URL('../docs/', import.meta.url), { recursive: true })
+    await ui('next').click()
+    assert.match(await ui('copy').inputValue(), /独立书店/)
+    await ui('approve').click()
+    await state('brief', 'approved')
+    await page.waitForFunction(() => document.querySelectorAll('.react-flow__edge-path').length === 7)
+    await screenshot('board')
+  }
+  await ui('new').click()
+  await page.keyboard.press('Shift+Tab')
+  await page.keyboard.press('Shift+Tab')
+  assert.equal(await page.evaluate(() => !!document.activeElement.closest('[role=dialog]')), true)
+  await ui('goal').fill(goal)
+  assert.equal(await ui('generate').evaluate(button => getComputedStyle(button).color), 'rgb(255, 255, 255)')
+  if (capture) await screenshot('goal')
+  await ui('generate').click()
+
+  const marker = '测试记录-' + randomUUID()
+  const ids = ['brief', 'work-1', 'work-2', 'work-3', 'review', 'result']
+  await state('result', 'blocked')
+  assert.equal(await page.locator('[data-card-id]').count(), ids.length)
+  for (const id of ids) {
+    await state(id, 'ready')
+    await ui('next').click()
+    if (id === 'brief') assert.equal(await ui('copy').inputValue(), goal)
+    else await ui('copy').fill(`${marker}-${id}`)
+    await ui('approve').click()
+    await state(id, 'approved')
+  }
+
+  await page.reload()
+  await state('result', 'approved')
+  assert.match(await ui('next').textContent(), /导出 Markdown/)
+  const markdown = await download(ui('next'), 'delivery.md')
+  assert.ok(markdown.includes(goal))
+  for (const id of ids.slice(1)) assert.ok(markdown.includes(`${marker}-${id}`))
+
+  // A changed input affects the review and delivery, leaving its siblings intact.
+  await card('work-1').getByRole('button').click()
+  const revision = marker + '-修订稿'
+  await ui('copy').fill(revision)
+  await ui('close').click()
+  await state('work-1', 'draft')
+  await page.reload()
+  await state('work-1', 'draft')
+  for (const id of ['review', 'result']) await state(id, 'stale')
+  for (const id of ['work-2', 'work-3']) await state(id, 'approved')
+  assert.doesNotMatch(await ui('next').textContent(), /导出 Markdown/)
+  await ui('more').click()
+  const exportButton = page.locator('nav').getByRole('button', { name: '导出 Markdown' })
+  assert.ok(await exportButton.isDisabled())
+
+  // A reusable template contains the plan, without drafts or approved text.
+  const template = await download(ui('template'), 'canvas.json')
+  assert.ok(!template.includes(marker))
+  const plan = JSON.parse(template)
+  assert.deepEqual(Object.keys(plan).sort(), ['cards', 'goal', 'title'])
+  assert.equal(plan.goal, goal)
+  assert.deepEqual(
+    plan.cards.map((c) => c.id),
+    ids,
+  )
+
+  await ui('next').click()
+  assert.equal(await ui('copy').inputValue(), revision)
+  await ui('approve').click()
+  await state('work-1', 'approved')
+  for (const id of ['review', 'result']) await state(id, 'stale')
+  await ui('more').click()
+  assert.ok(await exportButton.isDisabled())
+  await page.keyboard.press('Escape')
+  await ui('next').click()
+  await ui('copy').fill(marker + '-review-v2')
+  await ui('approve').click()
+  await ui('next').click()
+  await ui('copy').fill(marker + '-final-v2')
+  await ui('approve').click()
+  const revised = await download(ui('next'), 'delivery.md')
+  assert.ok(revised.includes(revision) && revised.includes(marker + '-final-v2'))
+  await ui('more').click()
+  await ui('forget').click()
+  await ui('delete').click()
+  await page.reload()
+  await page.locator('.rex-card').first().waitFor()
+  assert.ok(!(await page.evaluate((marker) => JSON.stringify(localStorage).includes(marker), marker)))
+  await page
+    .locator('input[type=file]')
+    .setInputFiles({ name: 'canvas.json', mimeType: 'application/json', buffer: Buffer.from(template) })
+  await state('brief', 'ready')
+  await ui('next').click()
+  assert.equal(await ui('copy').inputValue(), goal)
+  await ui('close').click()
+  await ui('more').click()
+  await page.getByRole('button', { name: 'English' }).click()
+  await page.getByRole('button', { name: 'Open ' + plan.cards[0].title }).waitFor()
+  assert.deepEqual(requests, [], 'Unexpected network activity')
+  assert.deepEqual(errors, [], 'Browser errors')
+  console.log(
+    'Offline canvas passed creation, approval, reload, export, template privacy and revision checks.',
+  )
+} finally {
+  await browser.close()
+}

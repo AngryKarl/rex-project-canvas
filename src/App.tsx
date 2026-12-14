@@ -1,0 +1,686 @@
+import React, { useEffect, useState, useRef } from 'react'
+import {
+  ArrowRight,
+  Check,
+  ChevronDown,
+  Download,
+  FileJson,
+  Globe2,
+  MessageSquare,
+  MoreHorizontal,
+  Plus,
+  Undo2,
+  Upload,
+  Waypoints,
+  X,
+} from 'lucide-react'
+import Canvas from './Canvas.tsx'
+import { planGoal, validatePlan, type Card } from './planner.ts'
+import {
+  start,
+  current,
+  count,
+  statuses,
+  revise,
+  saveDraft,
+  mark,
+  briefFor,
+  publish,
+  loadBoard,
+  type Board,
+} from './flow.ts'
+import css from './theme.css'
+
+export type Bridge = {
+  workspaces: () => { id: string; title: string }[]
+  compose: (text: string, bind: (id: string) => void, workspaceId: string) => Promise<void>
+  open: (id: string) => Promise<void>
+}
+type T = (cn: string, en: string) => string
+const examples = [
+  [
+    '为独立书店策划周末读书会，比较场地、预算和报名风险，输出活动方案',
+    'Plan a community podcast launch. Compare audiences, costs and distribution. Deliver a launch brief.',
+  ],
+  [
+    '比较三家物流商的时效、价格和服务，输出选型建议',
+    'Compare three couriers on speed, price and service. Deliver a recommendation.',
+  ],
+  [
+    '研究独立开发者的痛点和付费意愿，交付产品立项备忘录',
+    'Research independent developers. Compare unmet needs and willingness to pay. Deliver a product memo.',
+  ],
+]
+const storageKey = 'rex-project-canvas-v1'
+type Shelf = { boards: Board[]; zh: boolean }
+function read(): Shelf {
+  let zh = navigator.language.startsWith('zh')
+  try {
+    const raw = localStorage.getItem(storageKey)
+    if (raw) {
+      const { boards, zh } = JSON.parse(raw)
+      if (Array.isArray(boards) && boards.length) return { boards: boards.map(loadBoard), zh: !!zh }
+    }
+  } catch {
+    /* Never overwrite unreadable records. */
+  }
+  return { boards: [start(planGoal(examples[0][zh ? 0 : 1]))], zh }
+}
+function download(name: string, body: string) {
+  const a = document.createElement('a')
+  a.href = URL.createObjectURL(new Blob([body], { type: 'application/octet-stream' }))
+  a.download = name
+  a.click()
+  setTimeout(() => URL.revokeObjectURL(a.href), 10000)
+}
+function config(card: Card, board: Board, t: T, onChange: (next: Card) => void) {
+  return (
+    <form
+      className="rc-form"
+      key={JSON.stringify(card)}
+      onSubmit={(e) => {
+        e.preventDefault()
+        const data = new FormData(e.currentTarget)
+        onChange({
+          ...card,
+          title: String(data.get('title')),
+          task: String(data.get('task')),
+          check: String(data.get('check')),
+          deliverable: String(data.get('deliverable')),
+          depends: data.getAll('depends').map(String),
+        })
+      }}
+    >
+      {(
+        [
+          ['title', t('名称', 'Name')],
+          ['task', t('任务', 'Task')],
+          ['deliverable', t('成果要求', 'Deliverable')],
+          ['check', t('确认标准', 'Review criteria')],
+        ] as const
+      ).map(([key, caption]) => (
+        <label key={key}>
+          {caption}
+          {key === 'title' ? (
+            <input required name={key} maxLength={240} defaultValue={card[key]} />
+          ) : (
+            <textarea required name={key} maxLength={4000} rows={3} defaultValue={card[key]} />
+          )}
+        </label>
+      ))}
+      {card.kind !== 'brief' && (
+        <fieldset>
+          <legend>{t('上游输入', 'Inputs')}</legend>
+          {board.plan.cards
+            .filter((c) => c.id !== card.id && c.kind !== 'result')
+            .map((c) => (
+              <label key={c.id}>
+                <input
+                  type="checkbox"
+                  name="depends"
+                  defaultChecked={card.depends.includes(c.id)}
+                  value={c.id}
+                />
+                {c.title}
+              </label>
+            ))}
+        </fieldset>
+      )}
+      <button className="rc-primary">{t('保存设置', 'Save settings')}</button>
+    </form>
+  )
+}
+
+export default function App({ bridge }: { bridge?: Bridge }) {
+  const [shelf, set] = useState(read)
+  const { boards, zh } = shelf
+  const [p, ...rest] = boards
+  const t: T = (a, b) => (zh ? a : b)
+  const [error, fail] = useState('')
+  const [memory, warn] = useState(false)
+  const [chosen, choose] = useState('')
+  const spaces = bridge?.workspaces() ?? []
+  const space = spaces.length === 1 ? spaces[0].id : (spaces.find((w) => w.id === chosen)?.id ?? '')
+  const [busy, working] = useState(false)
+  const [selected, select] = useState<string>()
+  const [panel, show] = useState<string>()
+  const [editing, edit] = useState(false)
+  const [goal, setGoal] = useState('')
+  const [deleting, askDelete] = useState(false)
+  const [popover, pop] = useState<'menu' | 'new'>()
+  const [past, history] = useState<Board[]>([])
+  const shell = useRef<HTMLElement>(null)
+  useEffect(() => {
+    if (!popover || !shell.current) return
+    const root = shell.current
+    const content = root.querySelectorAll<HTMLElement>('.rc-top,.rc-stage')
+    const trigger = root.querySelector<HTMLElement>(
+      popover === 'new' ? '[data-ui="new"]' : '[data-ui="more"]',
+    )
+    content.forEach((node) => (node.inert = true))
+    root.querySelector<HTMLElement>(popover === 'new' ? '[data-ui="goal"]' : 'nav button')?.focus()
+    return () => {
+      content.forEach((node) => (node.inert = false))
+      trigger?.focus({ preventScroll: true })
+    }
+  }, [popover])
+  const upload = useRef<HTMLInputElement>(null)
+  const original = useRef<string | null | undefined>(undefined)
+  if (original.current === undefined) {
+    try {
+      original.current = localStorage.getItem(storageKey)
+      if (original.current !== null && JSON.parse(original.current).boards[0].key !== p.key)
+        original.current = undefined
+    } catch {
+      original.current = undefined
+    }
+  }
+  useEffect(() => {
+    try {
+      if (original.current === undefined || localStorage.getItem(storageKey) !== original.current)
+        throw Error()
+      const serialized = JSON.stringify(shelf)
+      localStorage.setItem(storageKey, serialized)
+      original.current = serialized
+      warn(false)
+    } catch {
+      warn(true)
+    }
+  }, [shelf])
+  useEffect(() => {
+    if (error) {
+      const id = setTimeout(() => fail(''), 4800)
+      return () => clearTimeout(id)
+    }
+  }, [error])
+  const close = () => {
+    askDelete(false)
+    pop(undefined)
+    show(undefined)
+    edit(false)
+    select(undefined)
+  }
+  function focus(id: string) {
+    close()
+    select(id)
+    show(id)
+  }
+  function switchBoard(next: Board) {
+    close()
+    choose('')
+    history([])
+    setGoal('')
+    set({ zh, boards: [next, ...boards.filter((b) => b.key !== next.key)] })
+  }
+  function update(board: Board, remember = false) {
+    if (remember) history([...past.slice(-19), p])
+    set({ zh, boards: [board, ...rest] })
+  }
+  function change(card: Card) {
+    try {
+      update(revise(p, card), true)
+      edit(false)
+    } catch {
+      fail(
+        t(
+          '请检查字段和连线，保留从简报到交付的完整路径，避免循环。',
+          'Check fields and links. Keep a connected, acyclic path to delivery.',
+        ),
+      )
+    }
+  }
+  const states = statuses(p)
+  const cards = p.plan.cards
+  const n = cards.find((c) => c.id === panel)
+  const done = cards.filter((c) => states[c.id] === 'approved').length
+  const complete = done === cards.length
+  const next = cards.find(
+    (c) => states[c.id] !== 'approved' && c.depends.every((k) => states[k] === 'approved'),
+  )
+  const ready = n?.depends.every((id) => states[id] === 'approved')
+  const preview = n && ready ? briefFor(p, n.id) : ''
+  const text = n ? (p.drafts[n.id] ?? current(p, n.id)?.text ?? (n.kind === 'brief' ? p.plan.goal : '')) : ''
+  const back = n && p.sessions[n.id]
+  async function compose() {
+    if (!n || !ready || busy) return
+    working(true)
+    try {
+      if (!bridge) {
+        await navigator.clipboard.writeText(preview)
+        fail(t('已复制任务和已确认的输入', 'Brief copied'))
+        return
+      }
+      await bridge.compose(
+        preview,
+        (sid) =>
+          set((s) => ({
+            ...s,
+            boards: s.boards.map((b) =>
+              b.key === p.key ? { ...b, sessions: { ...b.sessions, [n.id]: sid } } : b,
+            ),
+          })),
+        space,
+      )
+    } catch {
+      fail(
+        t('未能打开草稿，请展开任务预览并手动复制。', 'Could not prepare draft. Copy the preview manually.'),
+      )
+    } finally {
+      working(false)
+    }
+  }
+  const deliver = () => download('delivery.md', publish(p))
+  return (
+    <section
+      ref={shell}
+      className="rc-shell"
+      lang={zh ? 'zh-CN' : 'en'}
+      onKeyDown={(e) => {
+        if (e.key === 'Escape') close()
+      }}
+    >
+      <style>{css}</style>
+      <header className="rc-top">
+        <div className="rc-logo">
+          <Waypoints size={23} />
+          <strong>
+            REX <span>Project Canvas</span>
+          </strong>
+        </div>
+        <label className="rc-picker">
+          <select
+            value={p.key}
+            aria-label={t('项目', 'Projects')}
+            onChange={(e) => switchBoard(boards.find((b) => b.key === e.target.value)!)}
+          >
+            {boards.map((b) => (
+              <option key={b.key} value={b.key}>
+                {b.plan.title}
+              </option>
+            ))}
+          </select>
+          <ChevronDown size={14} />
+        </label>
+        <button
+          data-ui="new"
+          className="rc-primary"
+          onClick={() => {
+            close()
+            pop('new')
+          }}
+        >
+          <Plus size={16} />
+          {t('新项目', 'New project')}
+        </button>
+        <button
+          aria-label={t('更多', 'More')}
+          data-ui="more"
+          onClick={() => {
+            askDelete(false)
+            pop(popover === 'menu' ? undefined : 'menu')
+          }}
+        >
+          <MoreHorizontal size={18} />
+        </button>
+      </header>
+      <input
+        hidden
+        type="file"
+        ref={upload}
+        accept=".json"
+        onChange={async (e) => {
+          const f = e.target.files?.[0]
+          e.target.value = ''
+          if (!f) return
+          try {
+            if (f.size > 500000) throw Error()
+            switchBoard(start(validatePlan(JSON.parse(await f.text()))))
+          } catch {
+            fail(t('无法读取模板，请选择有效的画布 JSON。', 'Choose a valid canvas JSON template.'))
+          }
+        }}
+      />
+      <div className="rc-stage">
+        <Canvas
+          key={p.key}
+          plan={p.plan}
+          zh={zh}
+          selected={selected}
+          panelOpen={!!n}
+          positions={p.positions}
+          statuses={states}
+          onPositions={(positions) => update({ ...p, positions }, true)}
+          onSelect={(id) => {
+            if (!id || id !== panel) close()
+            select(id)
+          }}
+          onOpen={focus}
+          onLinks={(id, depends) => change({ ...cards.find((c) => c.id === id)!, depends })}
+        />
+        <div className="rc-floating">
+          <button
+            data-ui="undo"
+            title={t('撤销布局或配置', 'Undo layout or settings')}
+            disabled={!past.length}
+            onClick={() => {
+              const last = past.at(-1)!
+              update({ ...p, plan: last.plan, positions: last.positions })
+              history(past.slice(0, -1))
+              edit(false)
+            }}
+          >
+            <Undo2 size={16} />
+          </button>
+          <button onClick={() => focus(cards.find((c) => c.kind === 'brief')!.id)} title={p.plan.goal}>
+            {t('项目简报', 'Project brief')}
+          </button>
+        </div>
+        {!n && (
+          <button
+            data-ui="next"
+            className="rc-next"
+            onClick={() => (complete ? deliver() : next && focus(next.id))}
+          >
+            <span className="rc-dots">
+              {cards.map((c) => (
+                <i key={c.id} data-state={states[c.id]} />
+              ))}
+            </span>
+            <span>
+              {done} / {cards.length}
+            </span>
+            <b>
+              {complete ? t('导出 Markdown', 'Export Markdown') : t('下一步 · ', 'Next · ') + next?.title}
+            </b>
+            {complete ? <Download size={16} /> : <ArrowRight size={16} />}
+          </button>
+        )}
+        {n && (
+          <aside className="rc-panel" key={n.id}>
+            <div className="rc-title">
+              <h2>{n.title}</h2>
+              <button data-ui="settings" onClick={() => edit(!editing)}>
+                {editing ? t('返回', 'Back') : t('设置', 'Settings')}
+              </button>
+              <button data-ui="close" aria-label={t('关闭', 'Close')} onClick={close}>
+                <X size={18} />
+              </button>
+            </div>
+            {editing ? (
+              config(n, p, t, change)
+            ) : (
+              <>
+                <p>{n.task}</p>
+                {n.depends.map((k) => (
+                  <button className="rc-ref" key={k} onClick={() => focus(k)}>
+                    {states[k] === 'approved' ? <Check size={15} /> : <ArrowRight size={15} />}
+                    {cards.find((c) => c.id === k)!.title} ·{' '}
+                    {states[k] === 'approved' ? 'v' + count(p, k) : t('待复核', 'Review required')}
+                  </button>
+                ))}
+                <div className="rc-criteria">
+                  <strong>{n.deliverable}</strong>
+                  <p>{n.check}</p>
+                </div>
+                {states[n.id] === 'stale' && (
+                  <p className="rc-warn">
+                    {t(
+                      '上游版本或任务有变更，请复核原成果。',
+                      'An input or task changed. Review this result again.',
+                    )}
+                  </p>
+                )}
+                {ready ? (
+                  <>
+                    <details>
+                      <summary>{t('任务预览', 'Preview brief')}</summary>
+                      <pre>{preview}</pre>
+                    </details>
+                    {bridge && (
+                      <label className="rc-space">
+                        {t('DSH 工作区', 'DSH workspace')}{' '}
+                        <select value={space} onChange={(e) => choose(e.target.value)}>
+                          {!space && <option value="">{t('选择工作区', 'Choose workspace')}</option>}
+                          {spaces.map((w) => (
+                            <option key={w.id} value={w.id}>
+                              {w.title}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                    )}
+                    <div className="rc-actions">
+                      <button
+                        data-ui="compose"
+                        disabled={busy || (!!bridge && !space) || (!text.trim() && n.kind === 'brief')}
+                        onClick={compose}
+                      >
+                        <MessageSquare size={15} />
+                        {bridge ? t('新建 DSH 草稿', 'Draft in DSH') : t('复制任务', 'Copy brief')}
+                      </button>
+                      {back && bridge && (
+                        <button
+                          data-ui="return"
+                          onClick={() =>
+                            bridge.open(back).catch(() => fail(t('会话不可用', 'Session unavailable')))
+                          }
+                        >
+                          {t('上次对话', 'Last chat')}
+                        </button>
+                      )}
+                    </div>
+                  </>
+                ) : (
+                  <p className="rc-warn">{t('请先确认上游成果', 'Approve the inputs first.')}</p>
+                )}
+                {n.kind === 'brief' && (
+                  <small>
+                    {t(
+                      '修改简报会更新下游目标。模板保留原始目标和节点配置，分享前请检查。',
+                      'Updating the brief changes downstream scope. Review the original goal and card settings before sharing a template.',
+                    )}
+                  </small>
+                )}
+                <label className="rc-writing">
+                  {n.kind === 'brief'
+                    ? t('目标与约定', 'Scope and decisions')
+                    : t('成果与决策依据', 'Result and rationale')}
+                  <textarea
+                    key={count(p, n.id)}
+                    data-ui="copy"
+                    rows={6}
+                    maxLength={12000}
+                    value={text}
+                    placeholder={t('在此填写或粘贴对话成果…', 'Write or paste the result here…')}
+                    onChange={(e) => update(saveDraft(p, n.id, e.currentTarget.value))}
+                  />
+                </label>
+                {count(p, n.id) > 0 && (
+                  <details>
+                    <summary>
+                      {t('已确认版本', 'Approved versions')} · {count(p, n.id)}
+                    </summary>
+                    {p.log[n.id]
+                      .map((v, i) => (
+                        <div key={i}>
+                          <b>
+                            v{i + 1} · {v.spec.title}
+                          </b>
+                          <pre>{v.text}</pre>
+                          <small>
+                            {v.spec.depends
+                              .map((d, j) => cards.find((c) => c.id === d)?.title + ' v' + v.inputs[j])
+                              .join(' · ')}
+                          </small>
+                        </div>
+                      ))
+                      .reverse()}
+                  </details>
+                )}
+                <button
+                  className="rc-primary"
+                  data-ui="approve"
+                  disabled={!ready || states[n.id] === 'approved' || !text.trim()}
+                  onClick={() => {
+                    update(mark(p, n.id, text))
+                    close()
+                  }}
+                >
+                  <Check size={16} />
+                  {states[n.id] === 'approved' ? t('已确认', 'Approved') : t('确认这版', 'Approve version')}
+                </button>
+              </>
+            )}
+          </aside>
+        )}
+      </div>
+      {popover && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={popover === 'new' ? t('新项目', 'New project') : t('更多', 'More')}
+          onKeyDown={(e) => {
+            if (e.key !== 'Tab') return
+            const elements = e.currentTarget.querySelectorAll<HTMLElement>('textarea,button:enabled')
+            const first = elements[0],
+              last = elements[elements.length - 1]
+            if (e.shiftKey && e.target === first) {
+              e.preventDefault()
+              last.focus()
+            }
+            if (!e.shiftKey && e.target === last) {
+              e.preventDefault()
+              first.focus()
+            }
+          }}
+          className={'rc-overlay ' + (popover === 'menu' ? 'rc-clear' : '')}
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget) pop(undefined)
+          }}
+        >
+          {popover === 'menu' ? (
+            <nav>
+              <button
+                onClick={() => {
+                  pop(undefined)
+                  upload.current?.click()
+                }}
+              >
+                <Upload size={16} />
+                {t('导入模板', 'Import template')}
+              </button>
+              <button
+                data-ui="template"
+                onClick={() => {
+                  download('canvas.json', JSON.stringify(p.plan, null, 2))
+                  pop(undefined)
+                }}
+              >
+                <FileJson size={16} />
+                {t('导出模板（含目标与任务）', 'Export template with goal and tasks')}
+              </button>
+              <button
+                disabled={!complete}
+                onClick={() => {
+                  deliver()
+                  pop(undefined)
+                }}
+              >
+                <Download size={16} />
+                {t('导出 Markdown', 'Export Markdown')}
+              </button>
+              <button
+                onClick={() => {
+                  set({ ...shelf, zh: !zh })
+                  pop(undefined)
+                }}
+              >
+                <Globe2 size={16} />
+                {zh ? 'English' : '简体中文'}
+              </button>
+              {deleting ? (
+                <div className="rc-remove">
+                  <p>
+                    {t(
+                      '删除本地项目及所有版本？DSH 会话会保留。',
+                      'Delete this board and its versions? DSH chats will remain.',
+                    )}
+                  </p>
+                  <button autoFocus onClick={() => askDelete(false)}>
+                    {t('取消', 'Cancel')}
+                  </button>
+                  <button
+                    data-ui="delete"
+                    onClick={() => {
+                      close()
+                      history([])
+                      choose('')
+                      set({ zh, boards: rest.length ? rest : [start(planGoal(examples[0][zh ? 0 : 1]))] })
+                    }}
+                  >
+                    {t('确认删除', 'Confirm deletion')}
+                  </button>
+                </div>
+              ) : (
+                <button data-ui="forget" onClick={() => askDelete(true)}>
+                  {t('删除本地项目…', 'Delete local board…')}
+                </button>
+              )}
+            </nav>
+          ) : (
+            <form
+              className="rc-new"
+              onSubmit={(e) => {
+                e.preventDefault()
+                try {
+                  if (goal.trim()) switchBoard(start(planGoal(goal)))
+                } catch {
+                  fail(t('请检查目标文字，再试一次。', 'Check the goal text and try again.'))
+                }
+              }}
+            >
+              <div className="rc-title">
+                <h2>{t('你想完成什么？', 'What do you want to deliver?')}</h2>
+                <button type="button" aria-label={t('关闭', 'Close')} onClick={close}>
+                  <X size={18} />
+                </button>
+              </div>
+              <textarea
+                autoFocus
+                rows={4}
+                maxLength={2000}
+                data-ui="goal"
+                value={goal}
+                onChange={(e) => setGoal(e.target.value)}
+                placeholder={examples[0][zh ? 0 : 1]}
+              />
+              <div className="rc-actions">
+                {examples.map((pair, i) => (
+                  <button type="button" key={i} onClick={() => setGoal(pair[zh ? 0 : 1])}>
+                    {(zh ? ['活动策划', '供应商比选', '产品立项'] : ['Event', 'Sourcing', 'Product'])[i]}
+                  </button>
+                ))}
+              </div>
+              <div className="rc-title">
+                <small>{t('本地规则拆解 · 所有节点可编辑', 'Local rules · Editable cards')}</small>
+                <button data-ui="generate" className="rc-primary" disabled={!goal.trim()}>
+                  {t('生成画布', 'Create canvas')}
+                  <ArrowRight size={16} />
+                </button>
+              </div>
+            </form>
+          )}
+        </div>
+      )}
+      {(memory || error) && (
+        <div className="rc-toast" role="status">
+          {error ||
+            t(
+              '存储不可用或已被其他窗口修改，本页更改尚未保存。',
+              'Storage unavailable or changed elsewhere. Edits are unsaved.',
+            )}
+        </div>
+      )}
+    </section>
+  )
+}
