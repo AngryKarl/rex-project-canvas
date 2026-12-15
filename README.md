@@ -6,9 +6,18 @@ An independent community plugin for DeepSeek Harness (DSH). Chat with your proje
 
 **公开版 0.10.1**　[下载离线体验页](https://github.com/AngryKarl/rex-project-canvas/releases/download/v0.10.1/try.html) · [下载 DSH 插件](https://github.com/AngryKarl/rex-project-canvas/releases/download/v0.10.1/rex-project-canvas-0.10.1.tgz) · [校验文件](https://github.com/AngryKarl/rex-project-canvas/releases/download/v0.10.1/SHA256SUMS) · [反馈](https://github.com/AngryKarl/rex-project-canvas/issues)
 
+**30 秒演示** · [下载 MP4](https://github.com/AngryKarl/rex-project-canvas/releases/download/v0.10.1/rex-project-canvas-30s.mp4) · 1080p 60 fps · 5.3 MB　使用隔离的 DSH 原生界面、虚构项目和模拟回复剪辑。
+
+https://github.com/user-attachments/assets/9d3ed9da-ac45-4f52-9124-f3ba50e96bb4
+
+<details>
+<summary>查看项目画布 · Canvas screenshot</summary>
+
 ![书店读书会项目的场地、预算、报名风险并行推进，汇合为一份活动方案](docs/lead.png)
 
-截图使用合成项目。原生对话示例来自隔离的 DSH 宿主，回复为模拟内容。
+</details>
+
+[Download the 30-second demo](https://github.com/AngryKarl/rex-project-canvas/releases/download/v0.10.1/rex-project-canvas-30s.mp4). Edited from a sandboxed DSH session with a fictional project and scripted replies.
 
 ## 从一句目标开始
 
