@@ -4,7 +4,7 @@
 
 An independent community plugin for DeepSeek Harness (DSH). Chat with your project lead in DSH, turn a goal into connected tasks and see which decisions to revisit when something changes. [English guide](#english-guide)
 
-**公开版 0.10.1**　[下载离线体验页](https://github.com/AngryKarl/rex-project-canvas/releases/download/v0.10.1/try.html) · [下载 DSH 插件](https://github.com/AngryKarl/rex-project-canvas/releases/download/v0.10.1/rex-project-canvas-0.10.1.tgz) · [校验文件](https://github.com/AngryKarl/rex-project-canvas/releases/download/v0.10.1/SHA256SUMS) · [反馈](https://github.com/AngryKarl/rex-project-canvas/issues)
+**公开版 0.14.0**　[下载离线体验页](https://github.com/AngryKarl/rex-project-canvas/releases/download/v0.14.0/try.html) · [下载 DSH 插件](https://github.com/AngryKarl/rex-project-canvas/releases/download/v0.14.0/rex-project-canvas-0.14.0.tgz) · [校验文件](https://github.com/AngryKarl/rex-project-canvas/releases/download/v0.14.0/SHA256SUMS) · [反馈](https://github.com/AngryKarl/rex-project-canvas/issues)
 
 **30 秒演示** · [下载 MP4](https://github.com/AngryKarl/rex-project-canvas/releases/download/v0.10.1/rex-project-canvas-30s.mp4) · 1080p 60 fps · 5.3 MB　使用隔离的 DSH 原生界面、虚构项目和模拟回复剪辑。
 
@@ -18,6 +18,31 @@ https://github.com/user-attachments/assets/9d3ed9da-ac45-4f52-9124-f3ba50e96bb4
 </details>
 
 [Download the 30-second demo](https://github.com/AngryKarl/rex-project-canvas/releases/download/v0.10.1/rex-project-canvas-30s.mp4). Edited from a sandboxed DSH session with a fictional project and scripted replies.
+
+## 0.14.0 新能力与跨 Agent 交接
+
+0.14.0 面向 **DeepSeek Harness `0.3.0-rc.2` 及 `0.4.x`**（`engines.dsh: ">=0.3.0-rc.2 <0.5.0"`），强化了画布与 DSH 原生对话之间的双向联动与自由编排能力：
+
+- **画布实时状态联动**：通过 DSH 原生会话状态流（`useSessionStatus`），未确认卡片顶栏实时显示「运行中 / 等待确认 / 新回复 / 异常」徽章，单击卡片后的单按钮浮条同步切换为「查看运行中对话 / 前往对话确认 / 收取新回复」。
+- **原生对话 Session 面板一键返回**：在 DSH 原生对话右侧 Session 面板中，REX 关联会话（任务节点、修订、总 Agent、评审、编排）自动展示所属项目、节点角色与验收标准，并提供 **「返回 REX 画布」** 一键直达原项目节点；非 REX 对话自动隐藏、零打扰。
+- **弹性 3–12 节点 DAG 与画布直觉**：支持 `+ 节点` 自由增删与断开依赖；已确认卡片在画布上直接展示结论摘要；顶部统一为 `[总 Agent | 协作]` 组合入口；「从对话选取」支持多段全选并自动标记已选段落防重复；导出区分「仅导出交付稿」与完整归档。
+- **分级 Agent 能力模式**：卡片默认使用只读纯文本预设（`REX Canvas`），按需可选四则计算器（`REX Canvas Calculator`）或经人工显式授权后使用 DSH 原生工作区 Agent。
+
+确认简报后点底部「3 项可并行」，任选一条分支进入。卡片显示还差哪些输入。**点连线**可以查看交接内容、回到来源或打开接收节点。虚线表示仍在等待，绿色箭头表示输入已就绪，对勾表示接收方上次确认时采用了这版。连线上的版本号标出变化。
+
+例如场地从 30 座改为 18 座，点「场地 → 综合判断」对照两版。若成果包含 DSH 原生对话摘录，点「对话来源」回看那一版的来源。「仅依赖」连线只约束先后顺序，不传正文。并行就绪不会自动发送消息。按 Esc 回到原视图。
+
+单击卡片后，左右键沿连线前后走，上下键切换同层分支。Enter 打开，Esc 返回，Shift 加方向键移动卡片。触控板双指平移，捏合缩放。从节点新建 DSH 草稿后，回到同一项目时可接着处理该节点。回复仍需主动选取。
+
+点连线看一次交接，点顶部 **项目记录** 看整个项目。两处使用同一组版本、引用和项目记录。
+
+| 视图 | 从哪里开始 |
+| --- | --- |
+| 信息 | 点「摘录资料」，粘贴消息或选择 UTF-8 的 TXT、MD、CSV、TSV 文件，按行预览后存入指定节点的草稿。也可以在节点中直接点「摘录」。 |
+| 成果 | 从确认版沿「采用」查看当时的上游，沿「用于」查看下游。历史页只读，点「当前任务」继续工作。确认记录反映画布中的输入，无法证明模型在对话里实际读过什么。 |
+| 记忆 | 决定可关联具体依据和接收节点。依据有变时先暂停相关决定，其他约定继续有效。有待复核的记录时会优先打开这一页。 |
+
+点 **带给总 Agent**，预览这条连线或项目里发生的变化。默认只提供节点名称、版本、状态和一个待决问题。可以单独勾选允许传递的已确认成果节选，每项最多取开头 360 个字符。名称和正文都可能复述敏感信息，请先核对。原对话已有草稿时保留原文，可手动复制。接收范围变化时需要新会话，新会话可在同一范围内继续用。填入和复制均不自动发送。离线页仅支持预览和复制。
 
 ## 从一句目标开始
 
@@ -66,7 +91,7 @@ https://github.com/user-attachments/assets/9d3ed9da-ac45-4f52-9124-f3ba50e96bb4
 
 打开顶部的 **待办**。这里会先列出能处理的草稿和变更。点一行直达卡片，点依据提醒进入对应的项目记录。试着把「报名上限 18 人」和「报名上限 12 人」分别记成两条决策，分给同一个节点。总 Agent 会提示核对，取舍由你决定。此规则只比较同一接收节点中同名、同单位的简单数值，排除停用、未分配及依据过期的记录。
 
-1. **预览范围**　默认提供已确认的简报全文（没有确认版时用原始目标）、任务设置、依赖、进度和版本等信息。任务设置可能仍含原目标。只有勾选补充内容，才会附上其他当前已确认成果的前 360 个 UTF-16 代码单元和有效的已分配决策正文。对话记录、项目记忆、草稿及决策理由不会作为独立字段附上。
+1. **预览范围**　展开「项目评审」。默认提供已确认的简报全文（没有确认版时用原始目标）、任务设置、依赖、进度和版本等信息。任务设置可能仍含原目标。只有勾选补充内容，才会附上其他当前已确认成果的前 360 个 UTF-16 代码单元和有效的已分配决策正文。对话记录、项目记忆、草稿及决策理由不会作为独立字段附上。
 2. **取得建议**　在 DSH 核对工作区，点「新建 DSH 评审草稿」。由你发送，回答完成后回到待办，点击「读取最新建议」。新建评审会绑定新会话。离线页可直接填写修改建议，或复制预览内容到自己的对话再粘贴回复。
 3. **看清影响再确认**　对照修改前后内容、理由和画布上的影响路径。每次只能改一张卡的任务、交付内容或验收要求。点「暂不修改」保留原样。确认后可在画布左上角撤销配置，修改记录保留。涉及的成果需要重新复核，其他分支沿用原版本。
 
@@ -93,7 +118,7 @@ https://github.com/user-attachments/assets/9d3ed9da-ac45-4f52-9124-f3ba50e96bb4
 
 **变更影响**　试着把场地由 18 人改为 12 人。点击「变更影响」沿连线检查直接和间接影响。也能在改动前打开某张卡片，点「预览影响」查看潜在路径。预览不改动版本。
 
-从已确认的场地卡选择「据此决策」，记录报名上限和理由，勾选「综合判断」。这项决定会绑定场地版本。场地一旦更新，画布会暂停使用旧决定。进入「记忆与决策」对照前后两版，修订或停用记录，再复核下游成果。带来源的记录只能分给来源节点的下游。
+从已确认的场地卡选择「据此决策」，记录报名上限和理由，勾选「综合判断」。这项决定会绑定场地版本。场地一旦更新，画布会暂停使用旧决定。进入「项目记录 → 记忆」对照前后两版，修订或停用记录，再复核下游成果。带来源的记录只能分给来源节点的下游。
 
 ![在项目记录中对照场地 v1 和 v2，修订有版本依据的决定](docs/decision.png)
 
@@ -122,13 +147,13 @@ https://github.com/user-attachments/assets/9d3ed9da-ac45-4f52-9124-f3ba50e96bb4
 
 ## 在 DSH 中使用
 
-**非官方插件，由社区独立开发维护。** 本版以 macOS 上的 DeepSeek Harness Desktop Host **0.2.2-rc.2** 为验证基线。其他版本暂未验证。建议先在体验页熟悉流程。
+**非官方插件，由社区独立开发维护。** 本版适配 DeepSeek Harness **`0.3.0-rc.2` 及 `0.4.x`**（`engines.dsh: ">=0.3.0-rc.2 <0.5.0"`），已在 macOS 隔离的 DSH `0.3.0-rc.2` 环境中完成端到端实测验证。建议先在体验页熟悉流程。
 
 将发布页的两个附件和 SHA256SUMS 下载至同一目录。先核对摘要，再在装有 dsh 命令的终端中执行以下操作。安装命令会修改本机 desktop 配置。
 
 ~~~sh
 shasum -a 256 -c SHA256SUMS
-dsh plugin --profile desktop add "file:$PWD/rex-project-canvas-0.10.1.tgz" --offline --ignore-scripts
+dsh plugin --profile desktop add "file:$PWD/rex-project-canvas-0.14.0.tgz" --offline --ignore-scripts
 ~~~
 
 按宿主提示启用更新。在侧栏打开 **REX Canvas**，确认简报，在可开始的卡片中检查「任务预览」和目标工作区。点击「新建 DSH 草稿」，画布会打开一个原生会话，填入任务、交付要求、检查标准以及允许传入的目标、记录和已确认的上游内容。
@@ -151,12 +176,21 @@ dsh plugin --profile desktop remove @rex/project-canvas
 
 ## 数据边界
 
+- 本地摘录限 1 MiB，CSV 和 TSV 按物理行截取，跨行字段需要自行核对。保存所选原文、来源名、行号和完整输入的 SHA-256 摘要。请另存原件。节点草稿最多 12,000 字符，改写后可能失去原文引用。简报按目标范围共享。其他节点的草稿可在修订时主动带入，交接以确认版为准。
 - 画布用当前页面来源的 localStorage 保存目标、配置、布局、草稿、版本、项目记录、摘录、输入版本和来源会话及消息编号。存储为明文，同一来源的代码可能读取。更换来源、移动体验页或清除存储都可能影响可见性。使用一个编辑窗口并及时导出。
 - 「导出模板」包含**原始目标、名称、各卡任务、成果要求、确认标准和连线**。修改简报不会清除原始目标。已采纳的新配置会随模板导出。模板不带本地能力设置、工具授权、自动验收项、修改理由、项目记录、成果、会话编号、布局和版本历史。导入会新建项目。分享模板前请逐项检查 JSON。
 - Markdown 包含各节点当前已确认的正文，包括对某些节点隐藏的上游原文和你保留的摘录。项目记录与会话编号不单独导出，写进正文的内容会一同交付。两种导出都不能恢复全部历史。删除项目不会删除已下载的文件、旧版存储或 DSH 会话。
 - 画布不自动发送消息、执行工具、抓取对话或请求外部模型。进入 DSH 后草稿由宿主管理。请使用可分享的输入，并检查导入的模板及上游内容。详见 [SECURITY.md](SECURITY.md)。
 
 ## English guide
+
+**What's new in 0.14.0.** Compatible with DeepSeek Harness **`0.3.0-rc.2` and `0.4.x`** (`engines.dsh: ">=0.3.0-rc.2 <0.5.0"`). Live DSH session status (`running`, `waiting-user`, `unread`, `failed`) appears directly on active canvas cards and adapts the contextual single-action pill. Inside any REX-linked DSH native chat, the Session Panel shows the card's project, role, deliverable and review criteria with a one-click **Return to REX Canvas** button (hidden on non-REX chats). Supports flexible 3–12 card DAGs (`+ Card`, remove card, unlink dependencies), approved-result canvas previews, unified `[Project lead | Tasks]` header controls, multi-paragraph select-all with duplicate guards, deliverable-only Markdown export, and explicit opt-in native workspace Agent mode alongside the default text-only and calculator presets.
+
+**Handoffs.** Choose any ready branch from the bottom bar. Click a card and use left/right to follow its links or up/down to switch branches. Enter opens, Esc returns, and Shift with arrows moves cards. Use two fingers to pan and pinch to zoom. Select a connector to compare versions, view results and check the assigned memories for this handoff. Follow **Chat source** to the exact approval. Dependency-only links carry no text. Escape restores the previous view.
+
+**Records.** Capture selected lines of a pasted message or UTF-8 TXT, MD, CSV or TSV file up to 1 MiB. Review the draft on its destination card. From a read-only result, follow the input and recipient links to their saved versions. Use **Current task** to return to editing. Revise or retire decisions when their evidence changes.
+
+**Brief lead.** Preview one change or the current project changes. Check names and optionally select approved excerpts before preparing a native draft. Existing text is preserved. A change of access boundaries can require a separate conversation. Offline, copy the preview manually.
 
 **Project lead.** In DSH, open **Project lead** for the project's native chat. Pick a workspace when needed. The first draft is an editable progress snapshot. Subsequent visits reopen that chat without changing unsent text. Use the copy icon in **Tasks** to share updated progress manually. Chat and formal review are separate. Offline, use **Tasks** without a host connection.
 
@@ -166,18 +200,18 @@ dsh plugin --profile desktop remove @rex/project-canvas
 
 Open a card and choose **Settings → Agent capabilities**. Combine up to four built-in prompt methods, narrow the goal, direct inputs and journal scope, and set a length limit, standalone headings, required phrases or excluded phrases. Approval and export require passing the configured checks. People still verify the facts. Enabling arithmetic selects **REX Canvas Calculator** for the next native draft. Existing chats retain their original permissions. Verify tool calls in the native trace. A formula in a response does not establish that the calculator ran. A changed configuration requires rechecking affected versions.
 
-Download [try.html](https://github.com/AngryKarl/rex-project-canvas/releases/download/v0.10.1/try.html) and open it locally in a recent desktop Chromium browser. Choose **More → English** if needed. The sample runs offline. The UI language switch keeps your project text intact.
+Download [try.html](https://github.com/AngryKarl/rex-project-canvas/releases/download/v0.14.0/try.html) and open it locally in a recent desktop Chromium browser. Choose **More → English** if needed. The sample runs offline. The UI language switch keeps your project text intact.
 
 1. Click **New project** and try “Plan a community podcast launch. Compare audiences, costs and distribution. Deliver a launch brief.” Local rules produce a starting graph, with a generic fallback. Edit the tasks, review criteria and dependencies.
 2. Approve the brief. In DSH, check the workspace, preview the text and choose **Draft in DSH**. You decide when to send. In the offline demo, use **Copy brief** instead.
 3. In DSH, use **Select from chat** to append only chosen paragraphs from a completed answer. You can also paste your findings. Approve each result, review the synthesis and export Markdown. Change one input and see dependent cards request a recheck. Unrelated branches stay approved.
-4. For the plugin, use the checksum and installation commands above in the directory containing the release assets. Open **REX Canvas** from the DSH sidebar. The tested host is macOS Desktop Host 0.2.2-rc.2. Model execution and costs depend on your DSH configuration.
+4. For the plugin, use the checksum and installation commands above in the directory containing the release assets. Open **REX Canvas** from the DSH sidebar. The live-verified host baseline is isolated macOS DSH `0.3.0-rc.2` with `0.4.x` API/range compatibility. Model execution and costs depend on your DSH configuration.
 
 Open **Tasks** for prioritized next actions and possible decision conflicts. The local check compares distinct values with matching labels and units assigned to the same card. In DSH, preview the review prompt, choose the workspace, create a new draft and send it yourself. **Read latest suggestion** reads only the last turn of the bound review chat. An incomplete or invalid reply cannot revive an earlier proposal.
 
 A review includes the full approved brief or original goal, card settings, links, progress and versions. Opt in to include short excerpts from current approvals and assigned, current decisions. The offline editor accepts a manual change or one JSON reply like the example above. Compare the proposed change and the highlighted path. Apply one task, deliverable or acceptance criterion at a time. The board keeps previous approvals and records the rationale locally. Recheck affected cards before exporting. Applied settings become part of exported templates.
 
-Use **Journal** to save facts or decisions with a rationale. Pick recipients explicitly. A decision based on an approved card can be shared only downstream. If the source version changes, compare the evidence and revise or retire the decision before approving dependent results. **Preview impact** shows possible paths. **Changes** highlights the live review path.
+Use **Records → Memory** to save facts or decisions with a rationale. Pick recipients explicitly. A decision based on an approved card can be shared only downstream. If the source version changes, compare the evidence and revise or retire the decision before approving dependent results. **Preview impact** shows possible paths. **Changes** highlights the live review path.
 
 The native picker reads up to 20 recent completed answers from the currently loaded portion of the bound chat on request. Check the original passage in the approved version and reopen its source chat. The host opens the conversation, while passage numbers remain on the board. The offline page supports manual entry.
 
@@ -199,13 +233,19 @@ Outputs are in **out/**. Tests exercise the planner, version handoffs, disabled 
 
 | File | Responsibility |
 | --- | --- |
-| [planner.ts](src/planner.ts) | Parse goals and validate imported graphs of 3–6 cards |
+| [planner.ts](src/planner.ts) | Parse goals and validate imported graphs of 3–12 cards |
 | [capabilities.ts](src/capabilities.ts) | Validate node settings, compile methods and test acceptance rules |
 | [calculator-preset.ts](src/calculator-preset.ts) | Register the calculator with its own content-addressed guard on host upgrades |
 | [calculate.ts](src/calculate.ts) | Evaluate bounded decimal arithmetic with exact fractions |
-| [flow.ts](src/flow.ts) | Track versioned approvals, propagate changes and prepare handoffs |
-| [Canvas.tsx](src/Canvas.tsx) | Render, navigate, connect and move cards |
+| [flow.ts](src/flow.ts) | Track versioned approvals, propagate changes, manage 3–12 card DAGs and prepare handoffs |
+| [Canvas.tsx](src/Canvas.tsx) and [canvasAction.ts](src/canvasAction.ts) | Render parallel branches, live session badges, contextual single-action pill, interactive edges and viewport |
+| [NodePanel.tsx](src/NodePanel.tsx) | Card inspection drawer, scoped input preview, DSH draft creation and version approval |
+| [sessionLink.ts](src/sessionLink.ts) | Classify DSH live session states and resolve linked REX cards for the Session Panel |
+| [handoffs.ts](src/handoffs.ts) and [HandoffView.tsx](src/HandoffView.tsx) | Compare approved inputs, respect scope and locate original excerpts |
 | [Records.tsx](src/Records.tsx) | Assign project memories and review the evidence behind decisions |
+| [history.ts](src/history.ts) and [ProjectHistory.tsx](src/ProjectHistory.tsx) | Index source excerpts and link results to immutable input and recipient versions |
+| [sourceCapture.ts](src/sourceCapture.ts) and [SourceCapture.tsx](src/SourceCapture.tsx) | Preview and save locally selected lines with a source digest |
+| [changeBrief.ts](src/changeBrief.ts) and [ChangeBrief.tsx](src/ChangeBrief.tsx) | Prepare a scoped change preview and check the lead conversation boundary |
 | [replies.ts](src/replies.ts) and [Excerpts.tsx](src/Excerpts.tsx) | Filter assistant answers, select passages and reopen the original session |
 | [agenda.ts](src/agenda.ts) | Prioritize work, changes and decision conflicts |
 | [Lead.tsx](src/Lead.tsx), [lead.ts](src/lead.ts) and [proposal.ts](src/proposal.ts) | Preview the review scope, validate one edit and check the project again before applying it |
@@ -213,7 +253,7 @@ Outputs are in **out/**. Tests exercise the planner, version handoffs, disabled 
 | [impact.ts](src/impact.ts) | Trace changes and preview downstream paths |
 | [PlanningView.tsx](src/PlanningView.tsx) and [orchestrate.ts](src/orchestrate.ts) | Edit a proposed plan and select goal excerpts before creating a board |
 | [preset.ts](src/preset.ts) and [guard.ts](src/guard.ts) | Check the session preset and restrict tool use within that preset |
-| [client.tsx](src/client.tsx) | Register the DSH panel, create drafts and reopen sessions |
+| [client.tsx](src/client.tsx) | Register the DSH panel, Session Panel section, live status bridge, draft creation and one-click canvas return |
 | [App.tsx](src/App.tsx) | Edit projects, review results and handle local persistence |
 
 For a first contribution, share a short fictional goal, the cards you expected, and the change that should cause a recheck. Please use synthetic data in issues and pull requests.

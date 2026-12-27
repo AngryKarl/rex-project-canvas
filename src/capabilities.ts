@@ -1,4 +1,5 @@
 import type { Card } from './planner.ts'
+import type { AgentMode } from './preset.ts'
 
 export type Translate = (cn: string, en: string) => string
 export const methods = {
@@ -27,6 +28,7 @@ export type Method = keyof typeof methods
 export const methodIds = Object.keys(methods) as Method[]
 export type Capability = {
   calculator: boolean
+  native?: boolean
   skills: Method[]
   goal: boolean
   notes: 'all' | 'decisions' | 'none'
@@ -36,6 +38,9 @@ export type Capability = {
   sections: string[]
   required: string[]
   forbidden: string[]
+}
+export function executionMode(c?: Capability): AgentMode {
+  return c?.native === true ? 'native' : c?.calculator === true ? 'calculator' : 'text'
 }
 export const defaults = (card: Card, brief: string): Capability => ({
   calculator: false,
@@ -74,9 +79,13 @@ export function capability(value: unknown, card: Card, brief: string): Capabilit
   if (!value || typeof value !== 'object' || Array.isArray(value)) return invalid()
   const raw = value as Capability
   const base = defaults(card, brief)
-  if (Object.keys(raw).some((k) => k !== 'maxChars' && k !== 'hiddenSources' && !Object.hasOwn(base, k)))
+  if (
+    Object.keys(raw).some(
+      (k) => k !== 'maxChars' && k !== 'hiddenSources' && k !== 'native' && !Object.hasOwn(base, k),
+    )
+  )
     return invalid()
-  const { calculator, goal, notes, maxChars } = raw
+  const { calculator, native, goal, notes, maxChars } = raw
   const ids = strings(raw.skills),
     inputs = strings(raw.inputs)
   const hidden = raw.hiddenSources === undefined ? [] : strings(raw.hiddenSources)
@@ -85,6 +94,8 @@ export function capability(value: unknown, card: Card, brief: string): Capabilit
     sections = strings(strings(raw.sections).map(titles))
   if (
     typeof calculator !== 'boolean' ||
+    (native !== undefined && typeof native !== 'boolean') ||
+    (calculator && native === true) ||
     typeof goal !== 'boolean' ||
     (!goal && card.id === brief) ||
     !['all', 'decisions', 'none'].includes(notes) ||
@@ -99,6 +110,7 @@ export function capability(value: unknown, card: Card, brief: string): Capabilit
     return invalid()
   return {
     calculator,
+    ...(native === true ? { native: true } : {}),
     skills: methodIds.filter((k) => ids.includes(k)),
     goal,
     notes,

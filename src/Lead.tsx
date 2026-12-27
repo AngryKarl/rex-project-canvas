@@ -24,6 +24,8 @@ type Props = {
   save: (b: Board, remember?: boolean) => void
   focus: (id: string) => void
   journal: (notes: string[]) => void
+  briefLead: () => void
+  openChat?: () => void
   close: () => void
   highlight: (id?: string) => void
   storageCurrent: () => boolean
@@ -38,6 +40,8 @@ export default function Lead({
   save,
   focus,
   journal,
+  briefLead,
+  openChat,
   close,
   highlight,
   storageCurrent,
@@ -48,6 +52,7 @@ export default function Lead({
   const spaces = bridge?.workspaces() ?? []
   const [busy, working] = useState(false)
   const [detailed, expand] = useState(false)
+  const [reviewOpen, setReviewOpen] = useState(false)
   const [manual, edit] = useState(false)
   const [proposal, show] = useState<Proposal>()
   const [copied, copiedNow] = useState(false)
@@ -69,6 +74,8 @@ export default function Lead({
   const completed = items.filter((i) => i.state === 'approved' && i.reason !== 'revision')
   const conflicts = issues.filter((i) => i.notes.length)
   const other = issues.filter((i) => !i.notes.length)
+  const actionable = pending.filter((i) => !i.waiting.length && i.reason !== 'evidence')
+  const waiting = pending.filter((i) => i.waiting.length && i.reason !== 'evidence')
   const [target, pick] = useState((pending[0] ?? items[0]).id)
   const [field, setField] = useState<Field>('check')
   const [value, replace] = useState(card(target)[field])
@@ -245,9 +252,9 @@ export default function Lead({
     )
   }
   return (
-    <aside className="rc-panel rc-lead" ref={panel} aria-label={t('待办', 'Tasks')}>
+    <aside className="rc-panel rc-lead" ref={panel} aria-label={t('总 Agent 协作', 'Project lead')}>
       <div className="rc-title">
-        <h2>{t('待办', 'Tasks')}</h2>
+        <h2>{t('总 Agent', 'Project lead')}</h2>
         <small>
           {done} / {total} {t('已确认', 'approved')}
         </small>
@@ -301,8 +308,28 @@ export default function Lead({
       )}
       <div data-ui="lead-inbox" className="rc-inbox">
         <p className="rc-mission">{goal}</p>
+        <div className="rc-actions rc-lead-hub-actions">
+          {openChat && (
+            <button className="rc-accent-btn" data-ui="lead-hub-chat" onClick={openChat} disabled={busy}>
+              <MessageSquare size={15} />
+              {p.leadChat ? t('继续总 Agent 对话', 'Resume lead chat') : t('开启总 Agent 对话', 'Open lead chat')}
+            </button>
+          )}
+          <button className="rc-ref" data-ui="lead-changes" onClick={briefLead} disabled={busy}>
+            <MessageSquare size={15} />
+            {t('带给总 Agent', 'Brief lead')}
+          </button>
+        </div>
         {conflicts.map(issueRow)}
-        {pending.map(row)}
+        {actionable.map(row)}
+        {waiting.length > 0 && (
+          <details>
+            <summary data-ui="lead-waiting">
+              {t('等待上游', 'Waiting for inputs')} · {waiting.length}
+            </summary>
+            {waiting.map(row)}
+          </details>
+        )}
         {completed.length > 0 && (
           <details>
             <summary>
@@ -352,143 +379,148 @@ export default function Lead({
               </div>
             </div>
           )}
-          <section className="rc-review">
-            <strong>{t('项目评审', 'Project review')}</strong>
-            <small>
-              {t(
-                '含简报、节点设置与进度，发送前请预览。',
-                'Includes the brief, settings and progress. Preview before sending.',
-              )}
-            </small>
-            <label className="rc-opt">
-              <input
-                data-ui="lead-details"
-                type="checkbox"
-                checked={detailed}
-                disabled={busy}
-                onChange={(e) => expand(e.target.checked)}
-              />
-              {t('附上已确认成果节选与有效决策', 'Include approved excerpts and current assigned decisions')}
-            </label>
-            <details>
-              <summary data-ui="lead-preview">{t('预览评审内容', 'Preview review prompt')}</summary>
-              <pre data-ui="lead-prompt" tabIndex={0}>
-                {prompt}
-              </pre>
-            </details>
-            {bridge && spaces.length === 1 && (
+          <details open={reviewOpen} onToggle={(e) => setReviewOpen(e.currentTarget.open)}>
+            <summary data-ui="lead-review">{t('项目评审', 'Project review')}</summary>
+            <section className="rc-review">
               <small>
-                {t('工作区', 'Workspace')} · {spaces[0].title}
+                {t(
+                  '含简报、节点设置与进度，发送前请预览。',
+                  'Includes the brief, settings and progress. Preview before sending.',
+                )}
               </small>
-            )}
-            {bridge && spaces.length !== 1 && (
-              <label className="rc-space">
-                {t('工作区', 'Workspace')}
-                <select disabled={busy} value={space} onChange={(e) => choose(e.target.value)}>
-                  {!space && <option value="">{t('选择 DSH 工作区', 'Choose DSH workspace')}</option>}
-                  {spaces.map((w) => (
-                    <option key={w.id} value={w.id}>
-                      {w.title}
-                    </option>
-                  ))}
-                </select>
+              <label className="rc-opt">
+                <input
+                  data-ui="lead-details"
+                  type="checkbox"
+                  checked={detailed}
+                  disabled={busy}
+                  onChange={(e) => expand(e.target.checked)}
+                />
+                {t(
+                  '附上已确认成果节选与有效决策',
+                  'Include approved excerpts and current assigned decisions',
+                )}
               </label>
-            )}
-            {bridge && (
+              <details>
+                <summary data-ui="lead-preview">{t('预览评审内容', 'Preview review prompt')}</summary>
+                <pre data-ui="lead-prompt" tabIndex={0}>
+                  {prompt}
+                </pre>
+              </details>
+              {bridge && spaces.length === 1 && (
+                <small>
+                  {t('工作区', 'Workspace')} · {spaces[0].title}
+                </small>
+              )}
+              {bridge && spaces.length !== 1 && (
+                <label className="rc-space">
+                  {t('工作区', 'Workspace')}
+                  <select disabled={busy} value={space} onChange={(e) => choose(e.target.value)}>
+                    {!space && <option value="">{t('选择 DSH 工作区', 'Choose DSH workspace')}</option>}
+                    {spaces.map((w) => (
+                      <option key={w.id} value={w.id}>
+                        {w.title}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+              {bridge && (
+                <button
+                  data-ui="lead-compose"
+                  className={session ? '' : 'rc-primary'}
+                  disabled={!space || busy}
+                  onClick={() => request('compose')}
+                >
+                  <MessageSquare size={15} />
+                  {t('新建 DSH 评审草稿', 'New review draft in DSH')}
+                </button>
+              )}
               <button
-                data-ui="lead-compose"
-                className={session ? '' : 'rc-primary'}
-                disabled={!space || busy}
-                onClick={() => request('compose')}
-              >
-                <MessageSquare size={15} />
-                {t('新建 DSH 评审草稿', 'New review draft in DSH')}
-              </button>
-            )}
-            <button
-              data-ui="lead-manual"
-              aria-expanded={manual}
-              disabled={busy}
-              onClick={() => {
-                reset()
-                edit(!manual)
-              }}
-            >
-              {manual
-                ? t('收起建议编辑', 'Hide editor')
-                : t('手动提议或粘贴回复', 'Suggest an edit or paste a reply')}
-            </button>
-            {manual && (
-              <div
-                className="rc-form"
-                ref={(el) => {
-                  if (el) el.inert = busy
+                data-ui="lead-manual"
+                aria-expanded={manual}
+                disabled={busy}
+                onClick={() => {
+                  reset()
+                  edit(!manual)
                 }}
               >
-                <label>
-                  {t('节点', 'Card')}
-                  <select
-                    value={target}
-                    onChange={(e) => {
-                      pick(e.target.value)
-                      explain('')
-                      replace(card(e.target.value)[field])
-                    }}
-                  >
-                    {p.plan.cards.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.title}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <label>
-                  {t('字段', 'Setting')}
-                  <select
-                    value={field}
-                    onChange={(e) => {
-                      const f = e.target.value as Field
-                      setField(f)
-                      explain('')
-                      replace(card(target)[f])
-                    }}
-                  >
-                    {Object.entries(fieldNames).map(([key, label]) => (
-                      <option key={key} value={key}>
-                        {label}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <label>
-                  {t('新内容', 'New text')}
-                  <textarea value={value} maxLength={4000} onChange={(e) => replace(e.target.value)} />
-                </label>
-                <label>
-                  {t('修改理由', 'Reason')}
-                  <textarea value={reason} maxLength={1200} onChange={(e) => explain(e.target.value)} />
-                </label>
-                <button
-                  disabled={busy || !reason.trim() || !value.trim() || value.trim() === card(target)[field]}
-                  onClick={() => inspect(JSON.stringify({ card: target, field, value, reason }))}
+                {manual
+                  ? t('收起建议编辑', 'Hide editor')
+                  : t('手动提议或粘贴回复', 'Suggest an edit or paste a reply')}
+              </button>
+              {manual && (
+                <div
+                  className="rc-form"
+                  ref={(el) => {
+                    if (el) el.inert = busy
+                  }}
                 >
-                  {t('预览修改', 'Review edit')}
-                </button>
-                <label>
-                  {t('或粘贴评审回复 · JSON', 'Or paste a JSON reply')}
-                  <textarea
-                    data-ui="lead-json"
-                    value={json}
-                    maxLength={24000}
-                    onChange={(e) => write(e.target.value)}
-                  />
-                </label>
-                <button data-ui="lead-parse" disabled={busy} onClick={() => inspect(json)}>
-                  {t('解析建议', 'Review reply')}
-                </button>
-              </div>
-            )}
-          </section>
+                  <label>
+                    {t('节点', 'Card')}
+                    <select
+                      value={target}
+                      onChange={(e) => {
+                        pick(e.target.value)
+                        explain('')
+                        replace(card(e.target.value)[field])
+                      }}
+                    >
+                      {p.plan.cards.map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.title}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label>
+                    {t('字段', 'Setting')}
+                    <select
+                      value={field}
+                      onChange={(e) => {
+                        const f = e.target.value as Field
+                        setField(f)
+                        explain('')
+                        replace(card(target)[f])
+                      }}
+                    >
+                      {Object.entries(fieldNames).map(([key, label]) => (
+                        <option key={key} value={key}>
+                          {label}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label>
+                    {t('新内容', 'New text')}
+                    <textarea value={value} maxLength={4000} onChange={(e) => replace(e.target.value)} />
+                  </label>
+                  <label>
+                    {t('修改理由', 'Reason')}
+                    <textarea value={reason} maxLength={1200} onChange={(e) => explain(e.target.value)} />
+                  </label>
+                  <button
+                    disabled={busy || !reason.trim() || !value.trim() || value.trim() === card(target)[field]}
+                    onClick={() => inspect(JSON.stringify({ card: target, field, value, reason }))}
+                  >
+                    {t('预览修改', 'Review edit')}
+                  </button>
+                  <label>
+                    {t('或粘贴评审回复 · JSON', 'Or paste a JSON reply')}
+                    <textarea
+                      data-ui="lead-json"
+                      value={json}
+                      maxLength={24000}
+                      onChange={(e) => write(e.target.value)}
+                    />
+                  </label>
+                  <button data-ui="lead-parse" disabled={busy} onClick={() => inspect(json)}>
+                    {t('解析建议', 'Review reply')}
+                  </button>
+                </div>
+              )}
+            </section>
+          </details>
         </>
       )}
       {!!actions.length && (

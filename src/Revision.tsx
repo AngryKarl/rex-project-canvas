@@ -1,7 +1,7 @@
 import React, { useLayoutEffect, useRef, useState } from 'react'
 import { ArrowLeft, X } from 'lucide-react'
 import type { Bridge } from './App.tsx'
-import { problems, type Translate } from './capabilities.ts'
+import { executionMode, problems, type Translate } from './capabilities.ts'
 import { textFor, type Board } from './flow.ts'
 import {
   adopt,
@@ -29,7 +29,7 @@ type Props = {
 
 export default function Revision({ p, id, t, bridge, space, workspace, active, save, back, close }: Props) {
   const job = pendingRevision(p, id)
-  const calculator = p.capabilities?.[id]?.calculator === true
+  const mode = executionMode(p.capabilities?.[id])
   const original = textFor(p, id)
   const trusted = canInclude(p, id)
   const [share, setShare] = useState(false)
@@ -79,19 +79,21 @@ export default function Revision({ p, id, t, bridge, space, workspace, active, s
       notify(t('已复制', 'Copied'))
       return
     }
+    if (space) bridge.workspace = space
     await bridge.compose(
       prompt,
       (sid) => {
         if (!current() || !save(beginRevision(p, id, sid))) throw Error('Changed project')
+        bridge.returnTo = { project: p.key, card: id, session: sid, workspace: space, revision: true }
       },
       space,
       current,
-      calculator,
+      mode,
     )
   }
   async function latest() {
     if (!job || !bridge) throw Error('Missing revision chat')
-    return (await bridge.replies(job.session, true, calculator))[0]
+    return (await bridge.replies(job.session, true, mode))[0]
   }
   async function read() {
     const next = await latest()

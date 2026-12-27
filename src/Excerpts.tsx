@@ -1,4 +1,4 @@
-import React, { useId, useMemo, useRef, useState } from 'react'
+import React, { useEffect, useId, useMemo, useRef, useState } from 'react'
 import type { Bridge } from './App.tsx'
 import type { Origin } from './flow.ts'
 import type { Reply } from './replies.ts'
@@ -8,6 +8,10 @@ type CollectProps = {
   session: string
   zh: boolean
   remaining: number
+  used?: Origin[]
+  highlight?: boolean
+  autoOpen?: boolean
+  onAutoOpened?: () => void
   onApply: (origin: Origin) => void
 }
 
@@ -50,7 +54,17 @@ export function Collect(props: CollectProps) {
   return <Picker key={props.session} {...props} />
 }
 
-function Picker({ bridge, session, zh, remaining, onApply }: CollectProps) {
+function Picker({
+  bridge,
+  session,
+  zh,
+  remaining,
+  used,
+  highlight,
+  autoOpen,
+  onAutoOpened,
+  onApply,
+}: CollectProps) {
   const [phase, setPhase] = useState<'closed' | 'reading' | 'failed' | 'ready'>('closed')
   const [replies, setReplies] = useState<Reply[]>([])
   const [index, setIndex] = useState(0)
@@ -61,9 +75,25 @@ function Picker({ bridge, session, zh, remaining, onApply }: CollectProps) {
   const active = phase !== 'closed'
   const reply = replies[index]
   const paragraphs = useMemo(() => splitPassages(reply?.text ?? ''), [reply])
-  const segments = paragraphs.filter((part) => chosen.includes(part.number))
+  const alreadyUsed = useMemo(() => {
+    const set = new Set<number>()
+    if (!reply || !used?.length) return set
+    for (const item of used) {
+      if (item.session === session && item.message === reply.id) {
+        for (const seg of item.segments) set.add(seg.number)
+      }
+    }
+    return set
+  }, [used, session, reply])
+  const selectable = useMemo(
+    () => paragraphs.filter((part) => !alreadyUsed.has(part.number)),
+    [paragraphs, alreadyUsed],
+  )
+  const segments = paragraphs.filter((part) => chosen.includes(part.number) && !alreadyUsed.has(part.number))
   const size = segments.map((part) => part.text).join('\n\n').length
   const exceeds = size > remaining
+  const maxSelectable = Math.min(selectable.length, 100)
+  const allSelected = maxSelectable > 0 && segments.length === maxSelectable
 
   function switchReply(next: number) {
     setIndex(next)
@@ -84,6 +114,12 @@ function Picker({ bridge, session, zh, remaining, onApply }: CollectProps) {
       if (request.current === ticket) setPhase('failed')
     }
   }
+
+  useEffect(() => {
+    if (!autoOpen) return
+    onAutoOpened?.()
+    if (phase === 'closed') void read()
+  }, [autoOpen])
 
   function close() {
     request.current++
@@ -111,6 +147,7 @@ function Picker({ bridge, session, zh, remaining, onApply }: CollectProps) {
       <button
         type="button"
         ref={trigger}
+        className={highlight ? 'rc-accent-btn' : undefined}
         data-ui="collect"
         aria-expanded={active}
         aria-controls={active ? group : undefined}
@@ -153,38 +190,62 @@ function Picker({ bridge, session, zh, remaining, onApply }: CollectProps) {
                 </select>
               )}
               <div className="rc-segments" key={reply.id}>
-                {paragraphs.map((part) => (
-                  <label key={part.number}>
-                    <input
-                      type="checkbox"
-                      data-ui="excerpt"
-                      checked={chosen.includes(part.number)}
-                      disabled={chosen.length >= 100 && !chosen.includes(part.number)}
-                      onChange={(e) =>
-                        setChosen(
-                          e.target.checked
-                            ? [...chosen, part.number]
-                            : chosen.filter((i) => i !== part.number),
-                        )
-                      }
-                    />
-                    <span>{part.text}</span>
-                  </label>
-                ))}
+                {paragraphs.map((part) => {
+                  const picked = alreadyUsed.has(part.number)
+                  return (
+                    <label key={part.number} data-picked={picked || undefined}>
+                      <input
+                        type="checkbox"
+                        data-ui="excerpt"
+                        checked={chosen.includes(part.number)}
+                        disabled={picked || (chosen.length >= 100 && !chosen.includes(part.number))}
+                        onChange={(e) =>
+                          setChosen(
+                            e.target.checked
+                              ? [...chosen, part.number]
+                              : chosen.filter((i) => i !== part.number),
+                          )
+                        }
+                      />
+                      <span>
+                        {part.text}
+                        {picked && <em className="rc-picked-tag">{zh ? '已选' : 'Added'}</em>}
+                      </span>
+                    </label>
+                  )
+                })}
               </div>
-              <small role="status" className={exceeds ? 'rc-warn' : undefined}>
-                {exceeds
-                  ? zh
-                    ? '超出字数上限，请减少选择。'
-                    : 'Too long. Select less text.'
-                  : chosen.length >= 100
+              <div className="rc-collect-meta">
+                <small role="status" className={exceeds ? 'rc-warn' : undefined}>
+                  {exceeds
                     ? zh
-                      ? '每次最多选择 100 段。'
-                      : 'Select up to 100 passages.'
-                    : zh
-                      ? '已选 ' + segments.length + ' 段 · 仅追加到草稿'
-                      : segments.length + ' selected · Appends to draft only'}
-              </small>
+                      ? '超出字数上限，请减少选择。'
+                      : 'Too long. Select less text.'
+                    : chosen.length >= 100
+                      ? zh
+                        ? '每次最多选择 100 段。'
+                        : 'Select up to 100 passages.'
+                      : selectable.length === 0
+                        ? zh
+                          ? '本条回答的段落已全部追加到草稿'
+                          : 'All passages from this reply are already in the draft'
+                        : zh
+                          ? '已选 ' + segments.length + ' 段 · 仅追加到草稿'
+                          : segments.length + ' selected · Appends to draft only'}
+                </small>
+                {selectable.length >= 2 && (
+                  <button
+                    type="button"
+                    className="rc-select-all"
+                    data-ui="select-all"
+                    onClick={() =>
+                      setChosen(allSelected ? [] : selectable.slice(0, 100).map((part) => part.number))
+                    }
+                  >
+                    {allSelected ? (zh ? '清空' : 'Clear') : zh ? '全选' : 'Select all'}
+                  </button>
+                )}
+              </div>
             </>
           )}
           <div className="rc-actions">

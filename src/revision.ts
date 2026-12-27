@@ -100,7 +100,13 @@ export function adopt(
     throw Error('Review revision again')
   const text = value.trim()
   const next = saveDraft(p, id, text)
-  const before = { draft: p.drafts[id], context: p.draftContexts?.[id], origins: p.origins[id], job }
+  const before = {
+    draft: p.drafts[id],
+    context: p.draftContexts?.[id],
+    origins: p.origins[id],
+    ...(p.clips?.[id] ? { clips: p.clips[id] } : {}),
+    job,
+  }
   next.revisionUndo = { ...next.revisionUndo, [id]: before }
   next.draftContexts = { ...next.draftContexts, [id]: context(next, id) }
   next.origins[id] = reply
@@ -128,6 +134,8 @@ export function undoRevision(p: Board, id: string): Board {
   }
   next.drafts = restore(p.drafts, prior.draft)
   next.origins = restore(p.origins, prior.origins)
+  next.clips = restore(p.clips, prior.clips)
+  if (!Object.keys(next.clips).length) delete next.clips
   next.draftContexts = restore(p.draftContexts, prior.context)
   if (!Object.keys(next.draftContexts).length) delete next.draftContexts
   if (prior.job) next.revisions = { ...p.revisions, [id]: prior.job }

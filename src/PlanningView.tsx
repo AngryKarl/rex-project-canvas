@@ -20,8 +20,12 @@ export default function PlanningView({ goal, zh, bridge, job, close, back, store
   const t = (a: string, b: string) => (zh ? a : b)
   const session = job?.session
   const spaces = bridge?.workspaces() ?? []
-  const [choice, choose] = useState('')
+  const [choice, choose] = useState(bridge?.workspace ?? '')
   const workspace = spaces.length === 1 ? spaces[0].id : (spaces.find((s) => s.id === choice)?.id ?? '')
+  const selectSpace = (id: string) => {
+    choose(id)
+    if (bridge) bridge.workspace = id
+  }
   const [exit, ask] = useState<'back' | 'close'>()
   const initial = useRef<Blueprint>()
   const [invalidField, mark] = useState('')
@@ -102,6 +106,7 @@ export default function PlanningView({ goal, zh, bridge, job, close, back, store
     fail('')
     try {
       if (action === 'compose' && !session) {
+        if (workspace) bridge.workspace = workspace
         await bridge.compose(
           prompt,
           (sid) => {
@@ -372,7 +377,7 @@ export default function PlanningView({ goal, zh, bridge, job, close, back, store
                 <>
                   <label className="rc-space">
                     {t('工作区', 'Workspace')}{' '}
-                    <select disabled={busy} value={workspace} onChange={(e) => choose(e.target.value)}>
+                    <select disabled={busy} value={workspace} onChange={(e) => selectSpace(e.target.value)}>
                       {!workspace && <option value="">{t('选择工作区', 'Choose workspace')}</option>}
                       {spaces.map((s) => (
                         <option key={s.id} value={s.id}>

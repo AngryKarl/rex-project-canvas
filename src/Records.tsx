@@ -1,7 +1,11 @@
-import React, { useState } from 'react'
-import { ArrowUpRight, Check, Plus, X } from 'lucide-react'
+import React, { useLayoutEffect, useRef, useState } from 'react'
+import { ArrowLeft, ArrowUpRight, Check, Plus, X } from 'lucide-react'
+import type { Bridge } from './App.tsx'
+import SourceCapture from './SourceCapture.tsx'
+import { Information, Results, type RecordView } from './ProjectHistory.tsx'
 import {
   activeRecords,
+  assigned,
   count,
   downstream,
   record,
@@ -17,10 +21,19 @@ type Props = {
   board: Board
   t: T
   close: () => void
-  save: (next: Board) => void
-  focus: (id: string, version?: number) => void
+  save: (next: Board) => void | boolean
+  focus: (id: string, version?: number, view?: RecordView) => void
+  zh: boolean
+  bridge?: Bridge
+  back?: () => void
+  deliver?: () => void
+  deliverDeliverable?: () => void
+  initial?: RecordView
+  capture?: string
+  scroll?: number
   from?: string
   featured?: string[]
+  editDirect?: boolean
 }
 type Edit = { kind: Entry['kind']; previous?: Note; from?: string }
 
@@ -40,42 +53,128 @@ export function RecordLine({ note, t }: { note: Note; t: T }) {
     </div>
   )
 }
-export function Records({ board: p, t, close, save, focus, from, featured }: Props) {
-  const [edit, setEdit] = useState<Edit | undefined>(() => (from ? { kind: 'decision', from } : undefined))
+export function Records({
+  board: p,
+  t,
+  close,
+  save,
+  focus,
+  from,
+  featured,
+  bridge,
+  zh,
+  initial,
+  capture,
+  deliver,
+  deliverDeliverable,
+  scroll,
+  back,
+  editDirect,
+}: Props) {
+  const states = statuses(p)
+  const [view, change] = useState<RecordView>(initial ?? (from || featured ? 'notes' : 'info'))
+  const [collecting, collect] = useState(!!capture)
+  const [cardFilter, setCardFilter] = useState('')
+  const panel = useRef<HTMLElement>(null)
+  const open = (id: string, version?: number) => focus(id, version, view)
+  useLayoutEffect(() => {
+    if (scroll && panel.current) panel.current.scrollTop = scroll
+  }, [])
+  const [edit, setEdit] = useState<Edit | undefined>(() => {
+    if (from) return { kind: 'decision', from }
+    if (editDirect && featured?.length === 1) {
+      const target = activeRecords(p).find((n) => n.id === featured[0])
+      if (target) return { kind: target.kind, previous: target }
+    }
+    return undefined
+  })
   const [archive, showArchive] = useState(false)
   const [removing, ask] = useState<string>()
   const all = activeRecords(p).reverse()
   if (featured) all.sort((a, b) => Number(featured.includes(b.id)) - Number(featured.includes(a.id)))
-  const shown = archive ? p.records.filter((x) => !all.includes(x) && !x.retired).reverse() : all
+  const baseShown = archive ? p.records.filter((x) => !all.includes(x) && !x.retired).reverse() : all
+  const shown = cardFilter
+    ? baseShown.filter((note) => note.targets.includes(cardFilter) || note.source?.card === cardFilter)
+    : baseShown
+  const filterCards = p.plan.cards.filter((c) =>
+    baseShown.some((note) => note.targets.includes(c.id) || note.source?.card === c.id),
+  )
   const get = (id: string) => p.plan.cards.find((n) => n.id === id)!
   const stop = () => {
     setEdit(undefined)
     ask(undefined)
   }
   return (
-    <aside className="rc-panel rc-records" aria-label={t('项目记忆与决策', 'Project journal')}>
+    <aside className="rc-panel rc-records" aria-label={t('项目记录', 'Project records')} ref={panel}>
       <div className="rc-title">
+        {back && !edit && !collecting && (
+          <button
+            data-ui="record-back"
+            onClick={back}
+            aria-label={t('返回', 'Back')}
+            title={t('返回', 'Back')}
+          >
+            <ArrowLeft size={16} />
+          </button>
+        )}
         <h2>
-          {edit
-            ? edit.previous
-              ? t('修订记录', 'Revise entry')
-              : edit.kind === 'decision'
-                ? t('记录决策', 'Record a decision')
-                : t('添加记忆', 'Add memory')
-            : t('记忆与决策', 'Project journal')}
+          {collecting
+            ? t('摘录资料', 'Capture source')
+            : edit
+              ? edit.previous
+                ? t('修订记录', 'Revise entry')
+                : edit.kind === 'decision'
+                  ? t('记录决策', 'Record a decision')
+                  : t('添加记忆', 'Add memory')
+              : t('项目记录', 'Project records')}
         </h2>
         <button data-ui="close-records" onClick={close} aria-label={t('关闭', 'Close')}>
           <X size={18} />
         </button>
       </div>
-      {edit ? (
+      {!edit && !collecting && (
+        <div className="rc-record-tabs" role="group" aria-label={t('记录视图', 'Record views')}>
+          {(['info', 'results', 'notes'] as const).map((key) => (
+            <button
+              key={key}
+              aria-pressed={key === view}
+              data-ui={'records-' + key}
+              onClick={() => {
+                change(key)
+                ask(undefined)
+                showArchive(false)
+              }}
+            >
+              {key === 'info'
+                ? t('信息', 'Info')
+                : key === 'results'
+                  ? t('成果', 'Results')
+                  : t('记忆', 'Memory')}
+            </button>
+          ))}
+        </div>
+      )}
+      {collecting ? (
+        <SourceCapture
+          board={p}
+          t={t}
+          save={save}
+          initial={capture}
+          focus={(id) => focus(id, undefined, 'info')}
+          close={() => (capture ? focus(capture, undefined, 'info') : collect(false))}
+        />
+      ) : view === 'info' ? (
+        <Information p={p} t={t} focus={open} bridge={bridge} zh={zh} capture={() => collect(true)} />
+      ) : view === 'results' ? (
+        <Results p={p} t={t} focus={open} deliver={deliver} deliverDeliverable={deliverDeliverable} />
+      ) : edit ? (
         <Editor
           t={t}
           board={p}
           edit={edit}
           stop={stop}
           save={(next) => {
-            save(next)
+            if (save(next) === false) return
             stop()
             showArchive(false)
           }}
@@ -114,9 +213,30 @@ export function Records({ board: p, t, close, save, focus, from, featured }: Pro
               </p>
             </div>
           )}
+          {(baseShown.length > 4 || cardFilter) && filterCards.length > 1 && (
+            <div className="rc-filter-row" role="group" aria-label={t('按节点筛选', 'Filter by card')}>
+              <button
+                type="button"
+                aria-pressed={!cardFilter}
+                onClick={() => setCardFilter('')}
+              >
+                {t('全部', 'All')}
+              </button>
+              {filterCards.map((c) => (
+                <button
+                  type="button"
+                  key={c.id}
+                  aria-pressed={cardFilter === c.id}
+                  onClick={() => setCardFilter(cardFilter === c.id ? '' : c.id)}
+                >
+                  {c.title}
+                </button>
+              ))}
+            </div>
+          )}
           {shown.map((note) => {
             const ref = note.source
-            const obsolete = recordNeedsReview(p, note)
+            const obsolete = recordNeedsReview(p, note, states)
             return (
               <article
                 key={note.id}
@@ -131,7 +251,7 @@ export function Records({ board: p, t, close, save, focus, from, featured }: Pro
                   </small>
                 )}
                 {ref && (
-                  <button className="rc-ref" onClick={() => focus(ref.card, ref.version)}>
+                  <button className="rc-ref" onClick={() => open(ref.card, ref.version)}>
                     {t('依据', 'Source')} · {p.log[ref.card][ref.version - 1].spec.title} v{ref.version}
                     <ArrowUpRight size={14} />
                   </button>
@@ -149,11 +269,27 @@ export function Records({ board: p, t, close, save, focus, from, featured }: Pro
                         )}
                   </p>
                 )}
-                <small>
-                  {note.targets.length
-                    ? t('接收节点 · ', 'Shared with · ') + note.targets.map((id) => get(id).title).join(' / ')
-                    : t('仅本项目留存', 'Journal only')}
-                </small>
+                {note.targets.length ? (
+                  <div className="rc-paths">
+                    {note.targets.map((id) => (
+                      <button key={id} data-ui="note-recipient" onClick={() => open(id)}>
+                        <small>
+                          {archive
+                            ? t('原分配', 'Originally assigned')
+                            : !assigned(p, id).includes(note)
+                              ? t('未授权', 'Excluded')
+                              : obsolete
+                                ? t('暂停', 'Paused')
+                                : t('已分配', 'Assigned')}
+                        </small>
+                        <span>{get(id).title}</span>
+                        <ArrowUpRight size={13} />
+                      </button>
+                    ))}
+                  </div>
+                ) : (
+                  <small>{t('仅本项目留存', 'Journal only')}</small>
+                )}
                 {!archive && (
                   <div className="rc-actions">
                     <button

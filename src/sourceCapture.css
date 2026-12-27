@@ -1,0 +1,104 @@
+@scope (.rc-shell) {
+  .rc-clip-picker,
+  .rc-clip-list {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .rc-clip-picker {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .rc-clip-picker .rc-actions:last-child {
+    justify-content: flex-end;
+  }
+  .rc-clip-picker pre {
+    margin: 0;
+    max-height: 190px;
+    padding-left: 5.5em;
+  }
+  .rc-clip-picker [data-line]::before {
+    content: attr(data-line);
+    display: inline-block;
+    width: 4.5em;
+    margin-left: -4.5em;
+    padding-right: 0.8em;
+    text-align: right;
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+    user-select: none;
+  }
+  .rc-clip-file,
+  .rc-clip-range {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 10px;
+  }
+  .rc-clip-range {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+    align-items: end;
+    font-size: 13px;
+    color: var(--muted);
+  }
+  .rc-clip-range small {
+    padding-bottom: 8px;
+  }
+  .rc-clip-range input[type='number'] {
+    width: 100%;
+    min-width: 0;
+    border: 1px solid var(--line);
+    border-radius: 9px;
+    padding: 8px;
+    color: var(--ink);
+    user-select: text;
+  }
+  .rc-clip-list blockquote,
+  .rc-clip-list small {
+    white-space: pre-wrap;
+    user-select: text;
+  }
+  .rc-clip-list small {
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
+  }
+  .rc-line-list {
+    display: grid;
+    max-height: 150px;
+    overflow: auto;
+    overscroll-behavior: contain;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background: var(--canvas);
+    padding: 4px;
+    gap: 1px;
+  }
+  .rc-line-list button {
+    display: grid;
+    grid-template-columns: 2.6em minmax(0, 1fr);
+    align-items: baseline;
+    justify-items: start;
+    gap: 8px;
+    min-height: 24px;
+    padding: 3px 6px;
+    border-radius: 6px;
+    text-align: left;
+    font-size: 12px;
+    line-height: 1.45;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+  .rc-line-list button i {
+    font-style: normal;
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+    width: 100%;
+  }
+  .rc-line-list button[aria-pressed='true'] {
+    background: var(--wash);
+    color: var(--ink);
+  }
+  .rc-line-list button[aria-pressed='true'] i {
+    color: var(--accent);
+    font-weight: 600;
+  }
+}

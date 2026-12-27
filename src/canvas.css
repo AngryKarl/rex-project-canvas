@@ -179,6 +179,9 @@
   line-height: 22px;
   color: var(--rex-muted);
 }
+.rex-canvas .rex-card-task[data-preview='approved'] {
+  color: color-mix(in srgb, var(--ink, #172f2c) 82%, var(--rex-muted));
+}
 @container rex-description (height < 36px) {
   .rex-canvas .rex-card-task {
     -webkit-line-clamp: 1;
@@ -351,5 +354,214 @@
   .rex-canvas * {
     transition: none !important;
     animation: none !important;
+  }
+}
+
+/* Handoff paths stay in board coordinates, including while dragging. */
+.rex-canvas .react-flow__edge { cursor: pointer; }
+.rex-canvas .rex-link-waiting .react-flow__edge-path {
+  stroke-dasharray: 4 5;
+  stroke-linecap: round;
+}
+.rex-canvas :is(.rex-link-ready,.rex-link-used):not(.rex-edge-unrelated) .react-flow__edge-path {
+  stroke: color-mix(in srgb,var(--rex-accent) 70%,var(--rex-line));
+}
+.rex-canvas .rex-link-changed:not(.rex-edge-unrelated) .react-flow__edge-path {
+  stroke: var(--rex-origin);
+  stroke-width: 2.6;
+}
+.rex-canvas .react-flow__edge:is(:hover, .rex-link-active) .react-flow__edge-path {
+  stroke: var(--rex-accent);
+  stroke-width: 3;
+  stroke-linecap: round;
+}
+.rex-canvas .rex-link-changed:is(:hover, .rex-link-active) .react-flow__edge-path {
+  stroke: var(--rex-origin);
+}
+.rex-canvas .rex-pulse {
+  stroke: var(--rex-accent);
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-dasharray: .08 1;
+  opacity:0;
+  animation: rex-pass .68s cubic-bezier(.22,.65,.3,1);
+}
+.rex-canvas .rex-link-changed .rex-pulse { stroke: var(--rex-origin) }
+@keyframes rex-pass {
+  0% { stroke-dashoffset:.09; opacity: 0 }
+  18%,72% { opacity: 1 }
+  100% { stroke-dashoffset:-1; opacity:0 }
+}
+.rex-canvas .rex-waypoint {
+  position: absolute;
+  pointer-events: all;
+}
+.rex-canvas .rex-waypoint button {
+  display: grid;
+  width: 42px;
+  height: 42px;
+  padding: 0;
+  border-radius: 50%;
+  place-items: center;
+  color: var(--rex-accent);
+}
+.rex-canvas .rex-waypoint button:is(:hover,[aria-pressed=true]) {background: transparent}
+.rex-canvas .rex-waypoint button[data-kind=waiting] {color:var(--rex-muted)}
+.rex-canvas .rex-waypoint button[data-kind=changed] {color:var(--rex-origin)}
+.rex-canvas .rex-waypoint button span {
+  display:grid;
+  place-items:center;
+  background: var(--rex-paper);
+  border: 1.5px solid color-mix(in srgb,currentColor 47%,var(--rex-line));
+  border-radius: 20px;
+  min-width:25px;
+  height:25px;
+  font-size: 12px;
+  font-weight: 650;
+  transition: transform .18s, box-shadow .18s,background .18s;
+}
+.rex-canvas .rex-waypoint [data-kind=changed] span {padding-inline:7px;}
+.rex-canvas .rex-waypoint button:is(:hover,:focus-visible,[aria-pressed=true]) span {
+  transform: scale(1.13);
+  background:color-mix(in srgb,currentColor 9%,var(--rex-paper));
+  box-shadow:0 0 0 4px color-mix(in srgb,currentColor 11%,transparent);
+}
+.rex-canvas .rex-waypoint button[aria-pressed=true] span {
+  border-color: currentColor;
+}
+.rex-canvas .rex-card[data-emphasis=endpoint] {
+  border-color: var(--rex-accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb,var(--rex-accent) 10%,transparent);
+}
+.rex-canvas .rex-card[data-emphasis=muted]:not(:hover,:focus-within),
+.rex-canvas .rex-waypoint button[data-muted=true]:not(:hover,:focus-visible) {
+  opacity: .5;
+}
+.rex-canvas .rex-card,.rex-canvas .rex-waypoint button {transition:opacity .2s,border-color .2s,box-shadow .2s}
+.rex-canvas .rex-card-state {min-width:0;flex-shrink:1}
+.rex-canvas .rex-card-state > :not(.rex-state-text),.rex-canvas .rex-card-open {flex-shrink:0}
+.rex-canvas .rex-state-text {overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rex-canvas .rex-card-role .rex-chat-mark {
+  color:var(--rex-muted);
+  width:auto;
+  height:auto;
+  background:transparent;
+}
+.rex-canvas .rex-live-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-inline-start: auto;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 15px;
+  letter-spacing: 0;
+  text-transform: none;
+  white-space: nowrap;
+  color: var(--rex-accent);
+  background: var(--rex-wash);
+}
+.rex-canvas .rex-live-badge i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  flex-shrink: 0;
+}
+.rex-canvas .rex-live-badge[data-live='running'] i {
+  animation: rex-live-pulse 1.3s ease-in-out infinite;
+}
+.rex-canvas .rex-live-badge[data-live='waiting-user'],
+.rex-canvas .rex-live-badge[data-live='failed'] {
+  color: var(--rex-origin);
+  background: color-mix(in srgb, var(--rex-origin) 12%, var(--rex-paper));
+}
+@keyframes rex-live-pulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.35; transform: scale(0.8); }
+}
+@media(max-width:536px) {
+  .rex-canvas .rex-canvas-tools {
+    inset: auto 6px 64px auto;
+    transform: none;
+  }
+  .rex-canvas .rex-canvas-tools output,
+  .rex-canvas .rex-canvas-tools > span {display:none}
+}
+.rex-canvas .rex-node-toolbar {
+  z-index: 6;
+}
+.rex-canvas .rex-node-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 32px;
+  max-width: min(260px, 84vw);
+  padding: 5px 13px;
+  border-radius: 999px;
+  border: 1px solid var(--rex-line);
+  background: var(--rex-paper);
+  color: inherit;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.25;
+  white-space: nowrap;
+  cursor: pointer;
+  box-shadow:
+    0 2px 6px #102e2212,
+    0 8px 20px #102e2216;
+  transition:
+    transform 150ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    background-color 150ms,
+    border-color 150ms,
+    box-shadow 150ms;
+  animation: rex-pill-in 150ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.rex-canvas .rex-node-action span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.rex-canvas .rex-node-action svg {
+  flex-shrink: 0;
+  transition: transform 150ms;
+}
+.rex-canvas .rex-node-action:hover svg {
+  transform: translateX(2px);
+}
+.rex-canvas .rex-node-action:active {
+  transform: scale(0.97);
+}
+.rex-canvas .rex-node-action[data-tone='neutral']:hover {
+  background: var(--rex-wash);
+  border-color: color-mix(in srgb, var(--rex-accent) 45%, var(--rex-line));
+  color: var(--rex-accent);
+}
+.rex-canvas .rex-node-action[data-tone='accent'] {
+  background: var(--rex-accent);
+  border-color: var(--rex-accent);
+  color: var(--rex-paper);
+}
+.rex-canvas .rex-node-action[data-tone='accent']:hover {
+  filter: brightness(1.07);
+  box-shadow:
+    0 3px 10px color-mix(in srgb, var(--rex-accent) 28%, transparent),
+    0 8px 22px #102e2218;
+}
+.rex-canvas .rex-node-action[data-tone='warn'] {
+  background: color-mix(in srgb, var(--rex-origin) 11%, var(--rex-paper));
+  border-color: var(--rex-origin);
+  color: var(--rex-origin);
+}
+.rex-canvas .rex-node-action[data-tone='warn']:hover {
+  background: color-mix(in srgb, var(--rex-origin) 18%, var(--rex-paper));
+}
+@keyframes rex-pill-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.97);
   }
 }

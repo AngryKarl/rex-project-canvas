@@ -37,7 +37,7 @@ json('dist/package.json', {
   version,
   type: 'module',
   license,
-  engines: { dsh: '0.2.2-rc.2', node: '>=24.16.0' },
+  engines: { dsh: '>=0.3.0-rc.2 <0.5.0', node: '>=24.16.0' },
   exports: {
     ...assets,
     './guard': guardFile,

@@ -64,11 +64,11 @@ function list(value: unknown, min: number, max: number): unknown[] {
 
 export function validatePlan(input: unknown): Plan {
   const plan = record(input, ['title', 'goal', 'cards'])
-  const cards: Card[] = list(plan.cards, 3, 6).map((entry) => {
+  const cards: Card[] = list(plan.cards, 3, 12).map((entry) => {
     const item = record(entry, ['id', 'title', 'task', 'depends', 'deliverable', 'check', 'kind'])
     const kind = item.kind
     requireValue(kind === 'brief' || kind === 'agent' || kind === 'result', 'Invalid card kind')
-    const depends = list(item.depends, 0, 5).map(identifier)
+    const depends = list(item.depends, 0, 11).map(identifier)
     requireValue(
       depends.length === new Set(depends).size && (kind === 'brief') === !depends.length,
       'Only the brief may have no dependencies. Each dependency must be unique.',

@@ -35,6 +35,8 @@ try {
   const ui = (name) => page.locator(`[data-ui="${name}"]`)
   const card = (id) => page.locator(`[data-card-id="${id}"]`)
   const state = (id, status) => page.locator(`[data-card-id="${id}"][data-status="${status}"]`).waitFor()
+  const edge = (source, target) => page.locator(`button[data-handoff="${source}:${target}"]`)
+  const branch = edge('work-1', 'review')
   const goal = '比较三家物流商的时效、价格和服务，输出选型建议'
   async function download(button, name) {
     const [file] = await Promise.all([page.waitForEvent('download'), button.click()])
@@ -79,14 +81,97 @@ try {
   const ids = ['brief', 'work-1', 'work-2', 'work-3', 'review', 'result']
   await state('result', 'blocked')
   assert.equal(await page.locator('[data-card-id]').count(), ids.length)
+  await page.waitForFunction(() => document.querySelectorAll('button[data-handoff]').length === 7)
+  // Browsing a flow must not move its cards or change the project.
+  const saved = () => page.evaluate(() => localStorage.getItem('rex-project-canvas-v2'))
+  const before = await saved()
+  assert(before)
+  await card('brief').locator('.rex-card-title').click()
+  for (const [key, id] of [
+    ['ArrowRight', 'work-2'],
+    ['ArrowUp', 'work-1'],
+    ['ArrowDown', 'work-2'],
+    ['ArrowRight', 'review'],
+    ['ArrowLeft', 'work-2'],
+  ]) {
+    await page.keyboard.press(key)
+    assert.equal(await page.locator('.react-flow__node.selected:focus').getAttribute('data-id'), id)
+  }
+  await page.keyboard.press('Enter')
+  assert.equal(
+    await page.locator('.rc-node h2').innerText(),
+    await card('work-2').locator('.rex-card-title').innerText(),
+  )
+  await ui('copy').press('ArrowLeft')
+  assert(await ui('copy').evaluate((el) => el === document.activeElement))
+  await page.keyboard.press('Escape')
+  assert.equal(await page.locator('.rc-node').count(), 0)
+  await page.waitForFunction(() => document.activeElement?.getAttribute('data-id') === 'work-2')
+  // Selecting a card surfaces one contextual action pill without mutating the board or viewport.
+  await card('brief').locator('.rex-card-title').click()
+  await ui('node-action').waitFor()
+  assert.equal(await ui('node-action').count(), 1)
+  assert.equal(await ui('node-action').getAttribute('data-kind'), 'prepare')
+  await page.keyboard.press('Escape')
+  assert.equal(await ui('node-action').count(), 0)
+
+  const pane = page.locator('.react-flow__pane')
+  const viewport = page.locator('.react-flow__viewport')
+  const camera = () => viewport.evaluate((el) => {
+    const { e, f, a } = new DOMMatrix(getComputedStyle(el).transform)
+    return { x: e, y: f, zoom: a }
+  })
+  const initial = await camera()
+  await pane.dispatchEvent('wheel', { deltaX: 40, deltaY: -30, cancelable: true })
+  const moved = await camera()
+  assert.equal(moved.zoom, initial.zoom)
+  assert(moved.x < initial.x && moved.y > initial.y)
+  await pane.dispatchEvent('wheel', { ctrlKey: true, deltaY: -10, cancelable: true })
+  assert((await camera()).zoom > moved.zoom)
+  await page.locator('[data-action=fit]').click()
+  assert.equal(await saved(), before)
+  await card('brief').locator('.rex-card-title').click()
+  const position = await card('brief').boundingBox()
+  await page.keyboard.press('Shift+ArrowRight')
+  assert((await card('brief').boundingBox()).x > position.x)
+  await ui('undo').click()
+  assert.deepEqual(await card('brief').boundingBox(), position)
+  await branch.press('Enter')
+  assert.equal(await ui('handoff').getAttribute('data-kind'), 'waiting')
+  assert.equal(await ui('handoff-current').count(), 0)
+  await page.keyboard.press('Escape')
+  assert.ok(await branch.evaluate((node) => node === document.activeElement))
   for (const id of ids) {
     await state(id, 'ready')
+    if (id === 'work-1') {
+      await ui('parallel').click()
+      assert.equal(await ui('parallel-option').count(), 3)
+      await ui('parallel-option').nth(1).click()
+      assert.equal(
+        await page.locator('.rc-node h2').innerText(),
+        await card('work-2').locator('.rex-card-title').innerText(),
+      )
+      await ui('close').click()
+    }
+    if (id === 'work-3') assert.match(await card('review').innerText(), /2\/3/)
+    if (id === 'review') {
+      assert.equal(await page.locator('.react-flow__node.selected').getAttribute('data-id'), 'review')
+      assert.equal(await ui('node-action').getAttribute('data-kind'), 'prepare')
+      await branch.click()
+      assert.equal(await ui('handoff').getAttribute('data-kind'), 'ready')
+      assert.equal(await ui('handoff-current').innerText(), marker + '-work-1')
+      await ui('handoff-close').click()
+    }
     await ui('next').click()
     if (id === 'brief') assert.equal(await ui('copy').inputValue(), goal)
     else await ui('copy').fill(`${marker}-${id}`)
     await ui('approve').click()
     await state(id, 'approved')
   }
+
+  await branch.click()
+  assert.equal(await ui('handoff').getAttribute('data-kind'), 'used')
+  await ui('handoff-close').click()
 
   // A second page should migrate a 0.5 shelf without changing the old record.
   const old = await page.evaluate(() =>
@@ -120,6 +205,23 @@ try {
   for (const id of ids.slice(1)) assert.ok(markdown.includes(`${marker}-${id}`))
 
   await ui('records').click()
+  await ui('capture').click()
+  await ui('clip-message').fill('omitted line\nselected line')
+  await ui('clip-preview').waitFor()
+  await ui('clip-start').fill('2')
+  await ui('clip-target').selectOption('work-1')
+  assert.equal(await ui('clip-preview').textContent(), 'selected line')
+  await ui('clip-cancel').click()
+  assert.equal(await ui('source-item').count(), 0)
+  await ui('records-results').click()
+  await ui('result-result').click()
+  assert.equal(await ui('approve').count(), 0)
+  await ui('receipt-from').click()
+  assert.equal(await page.locator('.rc-highlight pre').innerText(), marker + '-review')
+  await ui('record-back').click()
+  await ui('record-back').click()
+  assert.equal(await ui('records-results').getAttribute('aria-pressed'), 'true')
+  await ui('records-notes').click()
   await ui('new-decision').click()
   const privateNote = 'Decision-' + randomUUID()
   await ui('note-text').fill(privateNote)
@@ -162,6 +264,10 @@ try {
   await ui('copy').fill(revision)
   await ui('close').click()
   await state('work-1', 'draft')
+  await branch.click()
+  assert.equal(await ui('handoff-current').count(), 0)
+  assert.ok(!(await ui('handoff').innerText()).includes(revision))
+  await ui('handoff-close').click()
   await page.reload()
   await state('work-1', 'draft')
   for (const id of ['review', 'result']) await state(id, 'stale')
@@ -190,6 +296,29 @@ try {
   await ui('impact').click()
   assert.equal(await card('work-1').getAttribute('data-impact'), 'root')
   assert.equal(await card('review').getAttribute('data-impact'), 'direct')
+  await branch.click()
+  assert.equal(await ui('handoff').getAttribute('data-kind'), 'changed')
+  assert.equal(await ui('handoff-previous').innerText(), marker + '-work-1')
+  assert.equal(await ui('handoff-current').innerText(), revision)
+  assert.equal(await ui('handoff-origin').count(), 0)
+  assert.ok(!(await ui('handoff').innerText()).includes(privateNote))
+  await ui('handoff-lead').click()
+  assert.ok(!(await ui('change-preview').innerText()).includes(revision))
+  await ui('change-evidence').check()
+  assert.ok((await ui('change-preview').innerText()).includes(revision))
+  assert.ok(!(await ui('change-preview').innerText()).includes(privateNote))
+  await page.keyboard.press('Escape')
+  assert.equal(await ui('change-brief').count(), 0)
+  assert.ok(await ui('handoff-lead').evaluate((el) => document.activeElement === el))
+  await ui('handoff-results').click()
+  await ui('handoff-version').first().click()
+  assert.equal(await page.locator('.rc-highlight pre').innerText(), marker + '-review')
+  await ui('record-back').click()
+  assert.equal(await ui('handoff-results').getAttribute('aria-pressed'), 'true')
+  await ui('handoff-notes').click()
+  assert.ok(!(await ui('handoff').innerText()).includes(privateNote))
+  await page.keyboard.press('Escape')
+  assert.equal(await card('review').getAttribute('data-impact'), 'direct')
   await ui('exit-impact').click()
   await ui('more').click()
   assert.ok(await exportButton.isDisabled())
@@ -203,8 +332,23 @@ try {
   const revised = await download(ui('next'), 'delivery.md')
   assert.ok(!revised.includes(privateNote))
   assert.ok(revised.includes(revision) && revised.includes(marker + '-final-v2'))
+  // Approved cards surface their actual approved conclusion preview directly on the canvas.
+  assert.equal(await card('result').locator('.rex-card-task').getAttribute('data-preview'), 'approved')
+  assert.match(await card('result').locator('.rex-card-task').innerText(), new RegExp(marker + '-final-v2'))
+  // Deliverable-only export omits internal upstream results.
+  await ui('more').click()
+  const deliverable = await download(ui('export-deliverable'), 'deliverable.md')
+  assert.ok(deliverable.includes(marker + '-final-v2'))
+  assert.ok(!deliverable.includes(revision))
+  // Add a card on the canvas and undo it cleanly.
+  await ui('add-card').click()
+  assert.equal(await page.locator('[data-card-id]').count(), ids.length + 1)
+  await ui('close').click()
+  await ui('undo').click()
+  assert.equal(await page.locator('[data-card-id]').count(), ids.length)
   // Project review starts from a redacted summary and shows the impact before an edit.
   await ui('lead').click()
+  await ui('lead-review').click()
   await ui('lead-preview').click()
   const review = await ui('lead-prompt').textContent()
   assert(!review.includes(marker) && !review.includes(privateNote))
@@ -309,10 +453,31 @@ try {
   const cleanPlan = JSON.parse(await download(ui('template'), 'canvas.json'))
   assert(!Object.hasOwn(cleanPlan, 'capabilities'))
   assert(!JSON.stringify(cleanPlan).includes('rex_calculate'))
+  await ui('records').click()
+  await ui('capture').click()
+  await ui('clip-file').setInputFiles({
+    name: 'totals.csv',
+    mimeType: 'text/csv',
+    buffer: Buffer.from('unselected row\nItem,40 CNY\nexcluded row'),
+  })
+  await ui('clip-preview').waitFor()
+  await page.locator('[data-ui="clip-line"][data-line-number="2"]').click()
+  await ui('clip-target').selectOption('work-1')
+  await ui('clip-save').click()
+  assert.match(await ui('copy').inputValue(), /Item,40 CNY/)
+  await ui('close').click()
+  await page.reload()
+  await ui('records').click()
+  await ui('records-info').click()
+  assert.equal(await ui('source-item').count(), 1)
+  assert.match(await ui('clip-source').textContent(), /totals\.csv · L2/)
+  assert.doesNotMatch(await page.evaluate(() => JSON.stringify(localStorage)), /unselected row|excluded row/)
+  await ui('source-result').click()
+  assert.match(await ui('copy').inputValue(), /Item,40 CNY/)
   assert.deepEqual(requests, [], 'Unexpected network activity')
   assert.deepEqual(errors, [], 'Browser errors')
   console.log(
-    'Offline canvas passed creation, approval, reload, export, template privacy, capability and revision checks.',
+    'Offline canvas passed keyboard, pan, zoom, undo, records, source selection, handoffs, lead preview, approval, reload, export, template privacy, capability and revision checks.',
   )
 } finally {
   await browser.close()

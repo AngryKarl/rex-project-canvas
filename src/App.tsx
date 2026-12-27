@@ -1,12 +1,11 @@
 import React, { useEffect, useState, useRef } from 'react'
 import {
   ArrowRight,
-  PenLine,
+  GitFork,
   ListChecks,
   Orbit,
   BookOpen,
   Route,
-  Check,
   ChevronDown,
   Download,
   FileJson,
@@ -14,40 +13,49 @@ import {
   MessageSquare,
   MoreHorizontal,
   Plus,
+  RefreshCw,
   Undo2,
   Upload,
   Waypoints,
   X,
 } from 'lucide-react'
-import { CapabilityFields, CapabilityLine, readCapability } from './Capabilities.tsx'
-import { defaults, problems, rules, type Capability } from './capabilities.ts'
+import { executionMode, type Capability } from './capabilities.ts'
 import { agenda } from './agenda.ts'
 import Revision from './Revision.tsx'
-import { pendingRevision, undoRevision, revisionKey } from './revision.ts'
+import { pendingRevision, revisionKey } from './revision.ts'
+import { classifySessionStatus, type LiveSessionState, type RawSessionStatus } from './sessionLink.ts'
 import Lead from './Lead.tsx'
+import ChangeBrief from './ChangeBrief.tsx'
+import { changeBrief } from './changeBrief.ts'
+import type { RecordView } from './ProjectHistory.tsx'
 import { chatSummary, chatTitle, bindLeadChat } from './lead.ts'
 import PlanningView from './PlanningView.tsx'
 import { readPlanning, type Planning } from './planning.ts'
 import { planningPrompt } from './orchestrate.ts'
 import Canvas from './Canvas.tsx'
+import { afterApproval, nodeAction, type NodeAction } from './canvasAction.ts'
+import { handoffs } from './handoffs.ts'
+import { HandoffView, Parallel } from './HandoffView.tsx'
+import NodePanel from './NodePanel.tsx'
 import { planGoal, validatePlan, type Card } from './planner.ts'
+import type { AgentMode } from './preset.ts'
 import {
+  addCard,
+  canRemoveLink,
+  removeCard,
+  removeLink,
   start,
   textFor,
   bindChat,
   chatOutdated,
-  earlierExcerpts,
   assigned,
   activeRecords,
   recordNeedsReview,
-  appendExcerpt,
   changedInputs,
   current,
   count,
   statuses,
   revise,
-  saveDraft,
-  mark,
   briefFor,
   publish,
   loadBoard,
@@ -55,13 +63,23 @@ import {
   type Board,
 } from './flow.ts'
 import css from './theme.css'
-import { Records, RecordLine } from './Records.tsx'
-import { Collect, Source } from './Excerpts.tsx'
+import { Records } from './Records.tsx'
 import type { Reply } from './replies.ts'
 import { impact } from './impact.ts'
 
 export type Bridge = {
-  replies: (id: string, latestOnly?: boolean, calculator?: boolean) => Promise<Reply[]>
+  // In-memory, runtime only. Never persist workspace choices in storage or templates.
+  workspace?: string
+  returnTo?: {
+    project?: string
+    card?: string
+    session?: string
+    workspace?: string
+    revision?: true
+    openLead?: true
+    openPlan?: true
+  }
+  replies: (id: string, latestOnly?: boolean, mode?: AgentMode | boolean) => Promise<Reply[]>
   subscribe: (notify: () => void) => () => void
   workspaces: () => { id: string; title: string }[]
   compose: (
@@ -69,13 +87,26 @@ export type Bridge = {
     bind: (id: string) => void,
     workspaceId: string,
     active: () => boolean,
-    calculator?: boolean,
+    mode?: AgentMode | boolean,
     title?: string,
   ) => Promise<void>
-  resume: (id: string, active: () => boolean) => Promise<void>
+  resume: (id: string, active: () => boolean, draft?: string) => Promise<'opened' | 'preserved'>
   open: (id: string) => Promise<void>
 }
 type T = (cn: string, en: string) => string
+type Journal = {
+  from?: string
+  notes?: string[]
+  editDirect?: boolean
+  capture?: string
+  view?: RecordView
+  scroll?: number
+}
+type Trail =
+  | { node: string; version?: number }
+  | { journal: Journal }
+  | { link: string; view: RecordView; trace?: { from?: string } }
+
 const examples = [
   [
     '为独立书店策划周末读书会，比较场地、预算和报名风险，输出活动方案',
@@ -116,119 +147,57 @@ function download(name: string, body: string) {
   a.click()
   setTimeout(() => URL.revokeObjectURL(a.href), 10000)
 }
-function Settings({
-  card,
-  board,
-  t,
-  onChange,
-}: {
-  card: Card
-  board: Board
-  t: T
-  onChange: (next: Card, settings: Capability) => void
-}) {
-  const [deps, setDeps] = useState(card.depends)
-  const [error, fail] = useState(false)
-  return (
-    <form
-      className="rc-form"
-      onInput={() => fail(false)}
-      key={JSON.stringify(card)}
-      onSubmit={(e) => {
-        e.preventDefault()
-        const data = new FormData(e.currentTarget)
-        const updated = {
-          ...card,
-          title: String(data.get('title')),
-          task: String(data.get('task')),
-          check: String(data.get('check')),
-          deliverable: String(data.get('deliverable')),
-          depends: data.getAll('depends').map(String),
-        }
-        try {
-          const profile = readCapability(data, updated, board.plan.cards.find((n) => n.kind === 'brief')!.id)
-          fail(false)
-          onChange(updated, profile)
-        } catch {
-          fail(true)
-          e.currentTarget.querySelector('details')?.setAttribute('open', '')
-        }
-      }}
-    >
-      {(
-        [
-          ['title', t('名称', 'Name')],
-          ['task', t('任务', 'Task')],
-          ['deliverable', t('成果要求', 'Deliverable')],
-          ['check', t('确认标准', 'Review criteria')],
-        ] as const
-      ).map(([key, caption]) => (
-        <label key={key}>
-          {caption}
-          {key === 'title' ? (
-            <input required name={key} maxLength={240} defaultValue={card[key]} />
-          ) : (
-            <textarea required name={key} maxLength={4000} rows={3} defaultValue={card[key]} />
-          )}
-        </label>
-      ))}
-      {card.kind !== 'brief' && (
-        <fieldset>
-          <legend>{t('上游输入', 'Inputs')}</legend>
-          {board.plan.cards
-            .filter((c) => c.id !== card.id && c.kind !== 'result')
-            .map((c) => (
-              <label key={c.id}>
-                <input
-                  type="checkbox"
-                  name="depends"
-                  onChange={(e) => setDeps(new FormData(e.currentTarget.form!).getAll('depends').map(String))}
-                  defaultChecked={card.depends.includes(c.id)}
-                  value={c.id}
-                />
-                {c.title}
-              </label>
-            ))}
-        </fieldset>
-      )}
-      <CapabilityFields
-        card={{ ...card, depends: deps }}
-        cards={board.plan.cards}
-        t={t}
-        value={
-          board.capabilities?.[card.id] ??
-          defaults(card, board.plan.cards.find((n) => n.kind === 'brief')!.id)
-        }
-      />
-      <div className="rc-save-bar">
-        {error && (
-          <p role="alert" className="rc-warn">
-            {t(
-              '请检查数量、长度、重复项和禁用词冲突。',
-              'Check length, duplicate entries and conflicting phrases.',
-            )}
-          </p>
-        )}
-        <button data-ui="save-settings" className="rc-primary">
-          {t('保存设置', 'Save settings')}
-        </button>
-      </div>
-    </form>
-  )
-}
 
-export default function App({ bridge }: { bridge?: Bridge }) {
-  const [shelf, set] = useState(read)
+export default function App({
+  bridge,
+  sessionStatuses,
+}: {
+  bridge?: Bridge
+  sessionStatuses?: ReadonlyMap<string, RawSessionStatus>
+}) {
+  const [shelf, set] = useState(() => {
+    const initialShelf = read()
+    const targetProject = bridge?.returnTo?.project
+    if (targetProject && initialShelf.boards[0]?.key !== targetProject) {
+      const matched = initialShelf.boards.find((b) => b.key === targetProject)
+      if (matched) {
+        return {
+          ...initialShelf,
+          boards: [matched, ...initialShelf.boards.filter((b) => b.key !== targetProject)],
+        }
+      }
+    }
+    return initialShelf
+  })
   const { boards, zh } = shelf
   const [p, ...rest] = boards
+  const [resume] = useState(() => {
+    const target = bridge?.returnTo
+    if (!target) return undefined
+    if (target.openPlan && shelf.planning) return target
+    if (target.project && target.project !== p.key) return undefined
+    if (target.openLead) return target
+    if (!target.card) return undefined
+    if (target.revision) {
+      return p.revisions?.[target.card]?.session === target.session ? target : undefined
+    }
+    return p.sessions[target.card] === target.session ? target : undefined
+  })
+  useEffect(() => {
+    if (bridge) delete bridge.returnTo
+  }, [bridge])
   const t: T = (a, b) => (zh ? a : b)
   const [error, fail] = useState('')
   const [memory, warn] = useState(false)
-  const [chosen, choose] = useState('')
+  const [chosen, choose] = useState(resume?.workspace ?? bridge?.workspace ?? '')
+  const selectWorkspace = (id: string) => {
+    choose(id)
+    if (bridge) bridge.workspace = id
+  }
   const [, refresh] = useState(0)
   useEffect(() => bridge?.subscribe(() => refresh((k) => k + 1)), [bridge])
   const spaces = bridge?.workspaces() ?? []
-  const space = spaces.length === 1 ? spaces[0].id : (spaces.find((w) => w.id === chosen)?.id ?? '')
+  const space = !chosen && spaces.length === 1 ? spaces[0].id : (spaces.find((w) => w.id === chosen)?.id ?? '')
   const [reviewed, ack] = useState(false)
   const pending = useRef(0)
   useEffect(
@@ -238,20 +207,29 @@ export default function App({ bridge }: { bridge?: Bridge }) {
     [],
   )
   const [busy, working] = useState(false)
-  const [selected, select] = useState<string>()
-  const [panel, show] = useState<string>()
-  const [journal, openJournal] = useState<{ from?: string; notes?: string[] }>()
-  const [lead, openLead] = useState(false)
+  const [transfer, setTransfer] = useState<string>()
+  const [choosing, setChoosing] = useState(false)
+  const [selected, select] = useState<string | undefined>(resume?.card)
+  const [panel, show] = useState<string | undefined>(resume?.card)
+  const [collectIntent, setCollectIntent] = useState<string>()
+  const [journal, openJournal] = useState<Journal>()
+  const [trail, setTrail] = useState<Trail[]>([])
+  const [linkView, setLinkView] = useState<RecordView>()
+  const [lead, openLead] = useState(!!resume?.openLead)
   const [previewCard, highlight] = useState<string>()
   const report = React.useMemo(() => agenda(p), [p])
   const conflicts = report.issues.filter((i) => i.kind === 'conflict').length
   const [trace, setTrace] = useState<{ from?: string }>()
   const [version, reveal] = useState<number>()
-  const [revising, setRevising] = useState(false)
+  const [revising, setRevising] = useState(!!resume?.revision)
   const [editing, edit] = useState(false)
   const [goal, setGoal] = useState('')
   const [deleting, askDelete] = useState(false)
-  const [popover, pop] = useState<'menu' | 'new' | 'plan' | 'resume' | 'workspace' | 'replace'>()
+  const [popover, pop] = useState<
+    'menu' | 'new' | 'plan' | 'resume' | 'workspace' | 'replace' | 'changes' | undefined
+  >(resume?.openPlan && shelf.planning ? 'resume' : undefined)
+  const changeTrigger = useRef<HTMLElement | null>(null)
+  const [edge, setEdge] = useState<{ source?: string; target?: string }>({})
   const pickChat = popover === 'workspace' || popover === 'replace'
   const [past, history] = useState<Board[]>([])
   const shell = useRef<HTMLElement>(null)
@@ -259,23 +237,28 @@ export default function App({ bridge }: { bridge?: Bridge }) {
     if (!popover || !shell.current) return
     const root = shell.current
     const content = root.querySelectorAll<HTMLElement>('.rc-top,.rc-stage')
-    const trigger = root.querySelector<HTMLElement>(
-      pickChat
-        ? '[data-ui="lead-chat"]'
-        : popover === 'menu'
-          ? '[data-ui="more"]'
-          : popover === 'resume'
-            ? '[data-ui="plan-resume"]'
-            : '[data-ui="new"]',
-    )
+    const trigger =
+      popover === 'changes'
+        ? changeTrigger.current
+        : root.querySelector<HTMLElement>(
+            pickChat
+              ? '[data-ui="lead-chat"]'
+              : popover === 'menu'
+                ? '[data-ui="more"]'
+                : popover === 'resume'
+                  ? '[data-ui="plan-resume"]'
+                  : '[data-ui="new"]',
+          )
     content.forEach((node) => (node.inert = true))
     root
       .querySelector<HTMLElement>(
-        popover === 'new'
-          ? '[data-ui="goal"]'
-          : popover === 'menu' || pickChat
-            ? 'nav button'
-            : '.rc-plan-body',
+        popover === 'changes'
+          ? '[data-ui="change-close"]'
+          : popover === 'new'
+            ? '[data-ui="goal"]'
+            : popover === 'menu' || pickChat
+              ? 'nav button'
+              : '.rc-plan-body',
       )
       ?.focus()
     return () => {
@@ -285,37 +268,75 @@ export default function App({ bridge }: { bridge?: Bridge }) {
   }, [popover])
   const upload = useRef<HTMLInputElement>(null)
   const initial = useRef(shelf)
+  const latestShelf = useRef(shelf)
+  latestShelf.current = shelf
+  const deferredWrite = useRef(false)
+  const writeTimer = useRef<ReturnType<typeof setTimeout>>()
   const original = useRef<string | null | undefined>(undefined)
   if (original.current === undefined) {
     try {
       original.current = localStorage.getItem(storageKey)
       const existing = original.current ?? localStorage.getItem(legacyKey)
-      if (existing !== null && JSON.parse(existing).boards[0].key !== p.key) original.current = undefined
+      if (
+        existing !== null &&
+        !JSON.parse(existing).boards?.some((b: { key?: string }) => b?.key === p.key)
+      )
+        original.current = undefined
     } catch {
       original.current = undefined
     }
   }
-  useEffect(() => {
+  function writeNow(target: Shelf) {
+    if (writeTimer.current) {
+      clearTimeout(writeTimer.current)
+      writeTimer.current = undefined
+    }
     try {
       if (original.current === undefined || localStorage.getItem(storageKey) !== original.current)
         throw Error()
-      // Viewing a saved project in a second tab must not rewrite the first tab's snapshot.
-      if (shelf === initial.current && original.current !== null) return
-      const serialized = JSON.stringify(shelf)
+      if (target === initial.current && original.current !== null) return true
+      const serialized = JSON.stringify(target)
       localStorage.setItem(storageKey, serialized)
       original.current = serialized
       warn(false)
+      return true
     } catch {
       warn(true)
+      return false
     }
+  }
+  useEffect(() => {
+    if (deferredWrite.current) {
+      deferredWrite.current = false
+      if (writeTimer.current) clearTimeout(writeTimer.current)
+      writeTimer.current = setTimeout(() => writeNow(latestShelf.current), 250)
+      return
+    }
+    writeNow(shelf)
   }, [shelf])
+  useEffect(() => {
+    const flush = () => {
+      if (writeTimer.current) writeNow(latestShelf.current)
+    }
+    window.addEventListener('pagehide', flush)
+    window.addEventListener('beforeunload', flush)
+    return () => {
+      flush()
+      window.removeEventListener('pagehide', flush)
+      window.removeEventListener('beforeunload', flush)
+    }
+  }, [])
   useEffect(() => {
     if (error) {
       const id = setTimeout(() => fail(''), 4800)
       return () => clearTimeout(id)
     }
   }, [error])
+  function flushDraft() {
+    if (writeTimer.current) writeNow(latestShelf.current)
+  }
   function storageCurrent() {
+    flushDraft()
     try {
       if (original.current !== undefined && localStorage.getItem(storageKey) === original.current) return true
     } catch {
@@ -324,7 +345,25 @@ export default function App({ bridge }: { bridge?: Bridge }) {
     warn(true)
     return false
   }
+  function reloadStorage() {
+    if (writeTimer.current) {
+      clearTimeout(writeTimer.current)
+      writeTimer.current = undefined
+    }
+    const next = read()
+    try {
+      original.current = localStorage.getItem(storageKey)
+    } catch {
+      original.current = undefined
+    }
+    initial.current = next
+    close()
+    history([])
+    set(next)
+    warn(false)
+  }
   const close = () => {
+    flushDraft()
     pending.current++
     ack(false)
     askDelete(false)
@@ -332,16 +371,33 @@ export default function App({ bridge }: { bridge?: Bridge }) {
     openLead(false)
     highlight(undefined)
     setTrace(undefined)
+    setTransfer(undefined)
+    setLinkView(undefined)
+    setTrail([])
+    setChoosing(false)
     reveal(undefined)
     pop(undefined)
     setRevising(false)
+    setCollectIntent(undefined)
     show(undefined)
     edit(false)
     select(undefined)
   }
-  function journalView(from?: string) {
+  const dismissNode = () => {
+    const cardId = panel
     close()
-    openJournal({ from })
+    if (cardId) {
+      requestAnimationFrame(() => {
+        shell.current
+          ?.querySelector<HTMLElement>(`.react-flow__node[data-id="${cardId}"]`)
+          ?.focus({ preventScroll: true })
+      })
+    }
+  }
+  function journalView(from?: string, notes?: string[], editDirect = false) {
+    close()
+    if (transfer) setTrail([...trail.slice(-19), { link: transfer, trace, view: 'notes' }])
+    openJournal({ from, notes, editDirect })
   }
   function traceView(from?: string) {
     close()
@@ -352,6 +408,31 @@ export default function App({ bridge }: { bridge?: Bridge }) {
     reveal(v)
     select(id)
     show(id)
+  }
+  function follow(id: string, v?: number, view?: RecordView) {
+    const root = shell.current
+    const prev: Trail | undefined = transfer
+      ? { link: transfer, view: linkView ?? 'info', trace }
+      : journal
+        ? { journal: { notes: journal.notes, view, scroll: root?.querySelector('.rc-records')?.scrollTop } }
+        : panel
+          ? { node: panel, version }
+          : undefined
+    focus(id, v)
+    if (prev) setTrail([...trail.slice(-19), prev])
+  }
+  function goBack() {
+    const prev = trail.at(-1)
+    if (!prev) return
+    close()
+    if ('node' in prev) focus(prev.node, prev.version)
+    else if ('journal' in prev) openJournal(prev.journal)
+    else {
+      setLinkView(prev.view)
+      setTransfer(prev.link)
+      setTrace(prev.trace)
+    }
+    setTrail(trail.slice(0, -1))
   }
   function persistShelf(next: Shelf) {
     if (!storageCurrent()) return false
@@ -385,6 +466,7 @@ export default function App({ bridge }: { bridge?: Bridge }) {
       else pop('workspace')
       return
     }
+    if (bridge && target) bridge.workspace = target
     pop(undefined)
     const ticket = ++pending.current
     const active = () => ticket === pending.current && storageCurrent()
@@ -405,7 +487,7 @@ export default function App({ bridge }: { bridge?: Bridge }) {
           },
           target,
           active,
-          false,
+          'text',
           t('总 Agent · ', 'Project lead · ') + Array.from(chatTitle(p, zh)).slice(0, 64).join(''),
         )
       }
@@ -414,6 +496,54 @@ export default function App({ bridge }: { bridge?: Bridge }) {
         if (session && spaces.length) pop('replace')
         else fail(t('总 Agent 暂不可用', 'Project chat unavailable'))
       }
+    } finally {
+      working(false)
+    }
+  }
+  function briefLead(source?: string, target?: string) {
+    changeTrigger.current = document.activeElement as HTMLElement | null
+    setEdge({ source, target })
+    pop('changes')
+  }
+  function dismissChanges() {
+    pending.current++
+    pop(undefined)
+  }
+  async function prepareChange(
+    text: string,
+    workspace?: string,
+  ): Promise<'draft' | 'preserved' | 'unavailable' | 'changed'> {
+    if (!bridge || busy || !storageCurrent()) return 'changed'
+    const ticket = ++pending.current
+    const active = () => ticket === pending.current && storageCurrent()
+    working(true)
+    try {
+      if (workspace) {
+        if (!bridge.workspaces().some((w) => w.id === workspace)) return 'unavailable'
+        bridge.workspace = workspace
+        let bound = false
+        await bridge.compose(
+          text,
+          (id) => {
+            if (!active() || !persistBoard(bindLeadChat(p, id), false)) throw Error('Project changed')
+            bound = true
+            pop(undefined)
+          },
+          workspace,
+          active,
+          'text',
+          t('总 Agent · ', 'Project lead · ') + Array.from(chatTitle(p, zh)).slice(0, 64).join(''),
+        )
+        return bound ? 'draft' : 'changed'
+      }
+      if (!p.leadChat || changeBrief(p, zh, edge.source, edge.target).fresh) return 'changed'
+      const result = await bridge.resume(p.leadChat.session, active, text)
+      if (!active()) return 'changed'
+      if (result === 'preserved') return 'preserved'
+      pop(undefined)
+      return 'draft'
+    } catch {
+      return active() ? 'unavailable' : 'changed'
     } finally {
       working(false)
     }
@@ -434,22 +564,21 @@ export default function App({ bridge }: { bridge?: Bridge }) {
     )
       return false
     close()
-    choose('')
     history([])
     setGoal('')
     return true
   }
   function switchBoard(next: Board) {
     close()
-    choose('')
     history([])
     setGoal('')
     set({ ...shelf, boards: [next, ...boards.filter((b) => b.key !== next.key)] })
   }
-  function update(board: Board, remember = false) {
+  function update(board: Board, remember = false, defer = false) {
     pending.current++
     ack(false)
     if (remember) history([...past.slice(-19), p])
+    deferredWrite.current = defer
     set({ ...shelf, boards: [board, ...rest] })
   }
   function change(card: Card, profile?: Capability) {
@@ -465,13 +594,63 @@ export default function App({ bridge }: { bridge?: Bridge }) {
       )
     }
   }
+  function handleAddCard() {
+    try {
+      const { board, id } = addCard(p, zh, selected)
+      update(board, true)
+      focus(id)
+      edit(true)
+    } catch {
+      fail(t('最多支持 12 个协作节点。', 'Up to 12 cards per board.'))
+    }
+  }
+  function handleRemoveCard(id: string) {
+    try {
+      const next = removeCard(p, id)
+      close()
+      update(next, true)
+    } catch {
+      fail(
+        t(
+          '该节点已有已确认历史或记录引用，不能移除。',
+          'This card has approved history or referenced records and cannot be removed.',
+        ),
+      )
+    }
+  }
+  function handleUnlink(source: string, target: string) {
+    try {
+      const next = removeLink(p, source, target)
+      dismissLink()
+      update(next, true)
+    } catch {
+      fail(t('无法断开这条必要依赖。', 'This required dependency cannot be removed.'))
+    }
+  }
+
   const states = statuses(p)
   const cards = p.plan.cards
+  const links = handoffs(p, states)
+  const activeLink = links.find(({ source, target }) => source + ':' + target === transfer)
+  const branches = cards.filter((c) => states[c.id] === 'ready')
   const n = cards.find((c) => c.id === panel)
+  function dismissLink() {
+    const selector = activeLink ? '[data-handoff="' + transfer + '"]' : '[data-ui="parallel"]'
+    setTransfer(undefined)
+    setLinkView(undefined)
+    setChoosing(false)
+    shell.current?.querySelector<HTMLButtonElement>(selector)?.focus({ preventScroll: true })
+  }
+  function inspect(key: string) {
+    if (transfer === key) return dismissLink()
+    if (!trace) close()
+    setLinkView(undefined)
+    setTransfer(key)
+  }
   const notes = activeRecords(p)
   const assignedNotes = n ? assigned(p, n.id) : []
-  const evidenceBlocked = assignedNotes.some((item) => recordNeedsReview(p, item))
-  const needsReview = notes.filter((item) => recordNeedsReview(p, item))
+  const evidenceBlocked = assignedNotes.some((item) => recordNeedsReview(p, item, states))
+  const needsReview = notes.filter((item) => recordNeedsReview(p, item, states))
   const live = impact(
     p.plan,
     Object.fromEntries(cards.map((c) => [c.id, current(p, c.id) ? states[c.id] : 'ready'])),
@@ -491,12 +670,79 @@ export default function App({ bridge }: { bridge?: Bridge }) {
   const alertTarget = next && needsReview.find((x) => assigned(p, next.id).includes(x))
   const ready = !evidenceBlocked && n?.depends.every((id) => states[id] === 'approved')
   const preview = n && ready ? briefFor(p, n.id) : ''
-  const text = n ? textFor(p, n.id) : ''
   const cap = n && p.capabilities?.[n.id]
-  const issues = problems(cap, text, t)
   const back = n && p.sessions[n.id]
-  const earlier = n && earlierExcerpts(p, n.id, text)
   const staleChat = n && back && chatOutdated(p, n.id)
+  const hasCurrentChat = !!(back && bridge && !staleChat)
+  const cardLiveStates: Record<string, LiveSessionState> = {}
+  if (sessionStatuses?.size) {
+    for (const c of cards) {
+      if (states[c.id] === 'approved') continue
+      const activeSid =
+        pendingRevision(p, c.id)?.session ??
+        (p.sessions[c.id] && !chatOutdated(p, c.id) ? p.sessions[c.id] : undefined)
+      if (!activeSid) continue
+      const liveState = classifySessionStatus(sessionStatuses.get(activeSid))
+      if (liveState) cardLiveStates[c.id] = liveState
+    }
+  }
+  const selectedAction = selected
+    ? nodeAction(p, states, selected, !!bridge, zh, cardLiveStates[selected])
+    : undefined
+  const approvedPreviews = Object.fromEntries(
+    cards.flatMap((c) => {
+      const row = states[c.id] === 'approved' ? current(p, c.id) : undefined
+      return row ? [[c.id, row.text]] : []
+    }),
+  )
+
+  function runNodeAction(action: NodeAction) {
+    if (action.kind === 'evidence' || action.kind === 'downstream-evidence') {
+      journalView(undefined, action.notes, action.notes?.length === 1)
+    } else if (action.kind === 'upstream' && action.target) {
+      const upNotes = assigned(p, action.target).filter((item) => recordNeedsReview(p, item, states))
+      if (upNotes.length)
+        journalView(
+          undefined,
+          upNotes.map((item) => item.id),
+          upNotes.length === 1,
+        )
+      else if (states[action.target] === 'blocked') select(action.target)
+      else focus(action.target)
+    } else if (action.kind === 'revision' && action.target) {
+      focus(action.target)
+      setRevising(true)
+    } else if (action.kind === 'open-chat' && action.session && bridge) {
+      const isRev = !!(action.target && pendingRevision(p, action.target)?.session === action.session)
+      bridge.returnTo = {
+        project: p.key,
+        card: action.target,
+        session: action.session,
+        workspace: space,
+        ...(isRev ? { revision: true as const } : {}),
+      }
+      bridge.open(action.session).catch(() => {
+        delete bridge.returnTo
+        fail(t('会话不可用', 'Session unavailable'))
+      })
+    } else if (action.kind === 'collect' && action.target) {
+      focus(action.target)
+      setCollectIntent(action.target)
+    } else if (action.kind === 'parallel') {
+      select(undefined)
+      setChoosing(true)
+    } else if (action.kind === 'export') {
+      deliver()
+    } else if (action.target) {
+      focus(action.target)
+    }
+  }
+  useEffect(() => {
+    if (!resume?.card || panel !== resume.card || !hasCurrentChat) return
+    const btn = shell.current?.querySelector<HTMLButtonElement>('[data-ui="collect"]')
+    btn?.focus({ preventScroll: true })
+    btn?.scrollIntoView({ block: 'nearest' })
+  }, [])
   async function compose() {
     if (!n || !ready || busy || !storageCurrent()) return
     working(true)
@@ -507,16 +753,19 @@ export default function App({ bridge }: { bridge?: Bridge }) {
         return
       }
       const ticket = ++pending.current
+      if (space) bridge.workspace = space
       await bridge.compose(
         preview,
-        (sid) =>
+        (sid) => {
+          bridge.returnTo = { project: p.key, card: n.id, session: sid, workspace: space }
           set((s) => ({
             ...s,
             boards: s.boards.map((b) => (b.key === p.key ? bindChat(b, n.id, sid) : b)),
-          })),
+          }))
+        },
         space,
         () => pending.current === ticket && storageCurrent(),
-        cap?.calculator === true,
+        executionMode(cap),
       )
     } catch {
       fail(
@@ -526,10 +775,6 @@ export default function App({ bridge }: { bridge?: Bridge }) {
       working(false)
     }
   }
-  useEffect(() => {
-    if (version)
-      shell.current?.querySelector('[data-version="' + version + '"]')?.scrollIntoView({ block: 'center' })
-  }, [version, panel])
   const returning = useRef(false)
   React.useLayoutEffect(() => {
     if (!returning.current || revising) return
@@ -546,7 +791,7 @@ export default function App({ bridge }: { bridge?: Bridge }) {
     ) : (
       <label className="rc-space">
         {t('DSH 工作区', 'DSH workspace')}{' '}
-        <select value={space} onChange={(e) => choose(e.target.value)}>
+        <select value={space} onChange={(e) => selectWorkspace(e.target.value)}>
           {!space && <option value="">{t('选择工作区', 'Choose workspace')}</option>}
           {spaces.map((w) => (
             <option key={w.id} value={w.id}>
@@ -556,7 +801,8 @@ export default function App({ bridge }: { bridge?: Bridge }) {
         </select>
       </label>
     ))
-  const deliver = () => storageCurrent() && download('delivery.md', publish(p))
+  const deliver = () => storageCurrent() && download('delivery.md', publish(p, 'full'))
+  const deliverDeliverable = () => storageCurrent() && download('deliverable.md', publish(p, 'deliverable'))
   return (
     <section
       ref={shell}
@@ -564,11 +810,14 @@ export default function App({ bridge }: { bridge?: Bridge }) {
       lang={zh ? 'zh-CN' : 'en'}
       onKeyDown={(e) => {
         if (e.key !== 'Escape' || e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) return
+        if (popover === 'changes') return dismissChanges()
         const dismiss =
           shell.current?.querySelector<HTMLButtonElement>('[data-ui="plan-stay"]') ??
           shell.current?.querySelector<HTMLButtonElement>('[data-ui="plan-close"]') ??
           (!popover && shell.current?.querySelector<HTMLButtonElement>('[data-ui="revision-back"]'))
+        if (!popover && (activeLink || choosing)) return dismissLink()
         if (dismiss) dismiss.click()
+        else if (!popover && panel) dismissNode()
         else close()
       }}
     >
@@ -609,44 +858,50 @@ export default function App({ bridge }: { bridge?: Bridge }) {
             <span>{t('继续编排', 'Resume plan')}</span>
           </button>
         )}
-        {bridge && (
+        <div className="rc-lead-group" role="group" aria-label={t('总 Agent 协作', 'Project lead')}>
+          {bridge && (
+            <button
+              data-ui="lead-chat"
+              className="rc-records-button rc-chat"
+              aria-label={t('总 Agent 对话', 'Lead chat')}
+              title={t('打开或继续总 Agent 原生对话', 'Open or resume native lead chat')}
+              disabled={busy}
+              onClick={() => projectChat()}
+            >
+              <MessageSquare size={16} />
+              <span>{t('总 Agent', 'Lead')}</span>
+            </button>
+          )}
           <button
-            data-ui="lead-chat"
-            className="rc-records-button rc-chat"
-            aria-label={t('总 Agent', 'Project lead')}
-            title={t('总 Agent', 'Project lead')}
-            disabled={busy}
-            onClick={() => projectChat()}
+            data-ui="lead"
+            className="rc-records-button"
+            aria-pressed={lead}
+            aria-label={bridge ? t('总 Agent 协作面板', 'Lead workspace') : t('总 Agent', 'Project lead')}
+            title={bridge ? t('总 Agent 协作、待办与评审', 'Lead tasks, changes and review') : t('总 Agent', 'Project lead')}
+            onClick={() => {
+              close()
+              openLead(!lead)
+            }}
           >
-            <MessageSquare size={17} />
-            <span>{t('总 Agent', 'Project lead')}</span>
+            <ListChecks size={16} />
+            <span>{bridge ? t('协作', 'Hub') : t('总 Agent', 'Project lead')}</span>
+            {conflicts > 0 && <i>{conflicts}</i>}
           </button>
-        )}
-        <button
-          data-ui="lead"
-          className="rc-records-button"
-          aria-pressed={lead}
-          aria-label={t('待办', 'Tasks')}
-          title={t('待办', 'Tasks')}
-          onClick={() => {
-            close()
-            openLead(!lead)
-          }}
-        >
-          <ListChecks size={17} />
-          <span>{t('待办', 'Tasks')}</span>
-          {conflicts > 0 && <i>{conflicts}</i>}
-        </button>
+        </div>
         <button
           data-ui="records"
           className="rc-records-button"
-          aria-label={t('记忆与决策', 'Project journal')}
+          aria-label={t('项目记录', 'Project records')}
           aria-pressed={!!journal}
-          title={t('记忆与决策', 'Project journal')}
-          onClick={() => (journal ? close() : journalView())}
+          title={t('项目记录', 'Project records')}
+          onClick={() =>
+            journal
+              ? close()
+              : journalView(undefined, needsReview.length ? needsReview.map((item) => item.id) : undefined)
+          }
         >
           <BookOpen size={16} />
-          <span>{t('记忆与决策', 'Journal')}</span>
+          <span>{t('项目记录', 'Records')}</span>
           {needsReview.length > 0 && <i>{needsReview.length}</i>}
         </button>
         <button
@@ -692,15 +947,26 @@ export default function App({ bridge }: { bridge?: Bridge }) {
         <Canvas
           key={p.key}
           plan={p.plan}
+          links={links}
+          activeLink={activeLink}
+          choosing={choosing}
+          versions={Object.fromEntries(cards.map((c) => [c.id, count(p, c.id)]))}
+          previews={approvedPreviews}
+          chats={Object.keys(p.sessions)}
+          liveStates={cardLiveStates}
+          onInspect={inspect}
           zh={zh}
           selected={selected}
+          selectedAction={selectedAction}
+          onAction={runNodeAction}
           panelOpen={!!n}
-          overviewOpen={lead}
+          overviewOpen={lead || !!journal}
           positions={p.positions}
           statuses={states}
-          impact={previewCard ? impact(p.plan, states, previewCard) : path}
+          impact={activeLink ? undefined : previewCard ? impact(p.plan, states, previewCard) : path}
           onPositions={(positions) => update({ ...p, positions }, true)}
           onSelect={(id) => {
+            if (!id && activeLink) return dismissLink()
             if (!id || id !== panel) close()
             select(id)
           }}
@@ -741,6 +1007,15 @@ export default function App({ bridge }: { bridge?: Bridge }) {
           <button onClick={() => focus(cards.find((c) => c.kind === 'brief')!.id)} title={report.goal}>
             {t('项目简报', 'Project brief')}
           </button>
+          <button
+            data-ui="add-card"
+            disabled={cards.length >= 12}
+            title={t('添加新的协作节点（最多 12 个）', 'Add a new agent card (up to 12)')}
+            onClick={handleAddCard}
+          >
+            <Plus size={15} />
+            <span>{t('节点', 'Card')}</span>
+          </button>
           {!!live.roots.length && !trace && (
             <button data-ui="impact" className="rc-live" onClick={() => traceView()}>
               <Route size={15} />
@@ -756,15 +1031,17 @@ export default function App({ bridge }: { bridge?: Bridge }) {
             zh={zh}
             bridge={bridge}
             space={space}
-            choose={choose}
+            choose={selectWorkspace}
             focus={focus}
             save={update}
             close={close}
             highlight={highlight}
             storageCurrent={storageCurrent}
-            journal={(notes) => {
+            briefLead={() => briefLead()}
+            openChat={bridge ? () => projectChat() : undefined}
+            journal={(items) => {
               close()
-              openJournal({ notes })
+              openJournal({ notes: items })
             }}
           />
         )}
@@ -774,13 +1051,22 @@ export default function App({ bridge }: { bridge?: Bridge }) {
             board={p}
             t={t}
             close={close}
-            save={(b) => update(b)}
-            focus={focus}
+            save={(b) => persistBoard(b, false)}
+            focus={follow}
+            bridge={bridge}
+            zh={zh}
+            capture={journal.capture}
+            initial={journal.view}
+            scroll={journal.scroll}
+            back={trail.length ? goBack : undefined}
+            deliver={complete ? deliver : undefined}
+            deliverDeliverable={complete ? deliverDeliverable : undefined}
             from={journal.from}
             featured={journal.notes}
+            editDirect={journal.editDirect}
           />
         )}
-        {path && (
+        {path && !activeLink && (
           <div className="rc-next rc-trace">
             <Route size={16} />
             <b>{trace?.from ? t('影响预览', 'Preview') : t('变更影响', 'Changes')}</b>
@@ -789,9 +1075,22 @@ export default function App({ bridge }: { bridge?: Bridge }) {
               {t(' 个下游', ' downstream')}
             </span>
             {next && !trace?.from && (
-              <button data-ui="trace-next" onClick={() => (alertTarget ? journalView() : focus(next.id))}>
+              <button
+                data-ui="trace-next"
+                onClick={() => (alertTarget ? journalView(undefined, [alertTarget.id], true) : focus(next.id))}
+              >
                 {t('处理', 'Review')}
                 <ArrowRight size={15} />
+              </button>
+            )}
+            {!trace?.from && (
+              <button
+                data-ui="trace-lead"
+                title={t('带给总 Agent', 'Brief lead')}
+                aria-label={t('带给总 Agent', 'Brief lead')}
+                onClick={() => briefLead()}
+              >
+                <MessageSquare size={15} />
               </button>
             )}
             <button data-ui="exit-impact" onClick={close} aria-label={t('退出影响视图', 'Exit impact view')}>
@@ -799,31 +1098,70 @@ export default function App({ bridge }: { bridge?: Bridge }) {
             </button>
           </div>
         )}
-        {!n && !journal && !lead && !trace && (
-          <button
-            data-ui="next"
-            className="rc-next"
-            onClick={() => (complete ? deliver() : alertTarget ? journalView() : next && focus(next.id))}
-          >
-            <span className="rc-dots">
-              {cards.map((c) => (
-                <i key={c.id} data-state={states[c.id]} />
-              ))}
-            </span>
-            <span>
-              {done} / {cards.length}
-            </span>
-            <b>
-              {complete
-                ? t('导出 Markdown', 'Export Markdown')
-                : alertTarget
-                  ? alertTarget.kind === 'decision'
-                    ? t('复核决策依据', 'Review evidence')
-                    : t('复核记忆依据', 'Review memory')
-                  : t('下一步 · ', 'Next · ') + next?.title}
-            </b>
-            {complete ? <Download size={16} /> : <ArrowRight size={16} />}
-          </button>
+        {activeLink && (
+          <HandoffView
+            key={transfer}
+            link={activeLink}
+            board={p}
+            states={states}
+            view={linkView ?? 'info'}
+            setView={setLinkView}
+            briefLead={briefLead}
+            onUnlink={
+              canRemoveLink(p, activeLink.source, activeLink.target)
+                ? () => handleUnlink(activeLink.source, activeLink.target)
+                : undefined
+            }
+            journal={(items) => journalView(undefined, items)}
+            hasOrigin={(v) => !!p.log[activeLink.source]?.[v - 1]?.origins?.length}
+            cards={cards}
+            t={t}
+            open={follow}
+            close={dismissLink}
+          />
+        )}
+        {!n && !journal && !lead && !trace && !activeLink && (
+          <div className="rc-next rc-progress">
+            {branches.length > 1 && candidate?.state === 'ready' && (
+              <>
+                <button data-ui="parallel" aria-expanded={choosing} onClick={() => setChoosing(!choosing)}>
+                  <GitFork size={15} />
+                  {branches.length}
+                  {t(' 项可并行', ' in parallel')}
+                </button>
+                {choosing && <Parallel cards={branches} open={focus} t={t} />}
+              </>
+            )}
+            <button
+              data-ui="next"
+              onClick={() =>
+                complete
+                  ? deliver()
+                  : alertTarget
+                    ? journalView(undefined, [alertTarget.id], true)
+                    : next && focus(next.id)
+              }
+            >
+              <span className="rc-dots">
+                {cards.map((c) => (
+                  <i key={c.id} data-state={states[c.id]} />
+                ))}
+              </span>
+              <span>
+                {done} / {cards.length}
+              </span>
+              <b>
+                {complete
+                  ? t('导出 Markdown', 'Export Markdown')
+                  : alertTarget
+                    ? alertTarget.kind === 'decision'
+                      ? t('复核决策依据', 'Review evidence')
+                      : t('复核记忆依据', 'Review memory')
+                    : t('下一步 · ', 'Next · ') + next?.title}
+              </b>
+              {complete ? <Download size={16} /> : <ArrowRight size={16} />}
+            </button>
+          </div>
         )}
         {n && revising && ready ? (
           <Revision
@@ -844,279 +1182,51 @@ export default function App({ bridge }: { bridge?: Bridge }) {
           />
         ) : (
           n && (
-            <aside className="rc-panel rc-node" key={p.key + n.id}>
-              <div className="rc-title">
-                <h2>{n.title}</h2>
-                <button data-ui="settings" onClick={() => edit(!editing)}>
-                  {editing ? t('返回', 'Back') : t('设置', 'Settings')}
-                </button>
-                <button data-ui="close" aria-label={t('关闭', 'Close')} onClick={close}>
-                  <X size={18} />
-                </button>
-              </div>
-              {editing ? (
-                <Settings card={n} board={p} t={t} onChange={change} />
-              ) : (
-                <>
-                  <div className="rc-node-scroll">
-                    <p>{n.task}</p>
-                    {cap && <CapabilityLine c={cap} cards={cards} t={t} />}
-                    {n.depends.map((k) => (
-                      <button className="rc-ref" key={k} onClick={() => focus(k)}>
-                        {states[k] === 'approved' ? <Check size={15} /> : <ArrowRight size={15} />}
-                        {cards.find((c) => c.id === k)!.title} ·{' '}
-                        {states[k] === 'approved' ? 'v' + count(p, k) : t('待复核', 'Review required')}
-                        {cap &&
-                          !(cards.find((c) => c.id === k)!.kind === 'brief'
-                            ? cap.goal
-                            : cap.inputs.includes(k)) && <small>{t('仅依赖', 'Dependency only')}</small>}
-                      </button>
-                    ))}
-                    <div className="rc-criteria">
-                      <strong>{n.deliverable}</strong>
-                      <p>{n.check}</p>
-                    </div>
-                    {assignedNotes.length > 0 && (
-                      <details className="rc-assigned">
-                        <summary>
-                          {t('分配的记录', 'Assigned notes')} · {assignedNotes.length}
-                        </summary>
-                        {assignedNotes.map((note) => (
-                          <RecordLine key={note.id} t={t} note={note} />
-                        ))}
-                      </details>
-                    )}
-                    {states[n.id] === 'stale' && (
-                      <p className="rc-warn">
-                        {t(
-                          '任务、能力、上游版本或记录有变化，请复核原成果。',
-                          'Task, capabilities, inputs or notes changed. Review this result.',
-                        )}
-                      </p>
-                    )}
-                    {ready ? (
-                      <>
-                        <details>
-                          <summary>{t('任务预览', 'Preview brief')}</summary>
-                          <pre>{preview}</pre>
-                        </details>
-                        {workspace}
-                        <div className="rc-actions">
-                          <button
-                            data-ui="compose"
-                            disabled={busy || (!!bridge && !space) || (!text.trim() && n.kind === 'brief')}
-                            onClick={compose}
-                          >
-                            <MessageSquare size={15} />
-                            {bridge ? t('新建 DSH 草稿', 'Draft in DSH') : t('复制任务', 'Copy brief')}
-                          </button>
-                          {back && bridge && (
-                            <button
-                              data-ui="return"
-                              onClick={() =>
-                                bridge.open(back).catch(() => fail(t('会话不可用', 'Session unavailable')))
-                              }
-                            >
-                              {t('上次对话', 'Last chat')}
-                            </button>
-                          )}
-                          {staleChat && (
-                            <small className="rc-warn">
-                              {t(
-                                '上次对话的输入已变化或版本未知。请新建草稿后再选取。',
-                                'Earlier chat used different or unknown inputs. Start a new draft to collect replies.',
-                              )}
-                            </small>
-                          )}
-                          {back && bridge && !staleChat && (
-                            <Collect
-                              key={p.key + n.id}
-                              session={back}
-                              bridge={bridge}
-                              zh={zh}
-                              remaining={12000 - text.length - (text ? 2 : 0)}
-                              onApply={(origin) => {
-                                try {
-                                  update(appendExcerpt(p, n.id, origin))
-                                } catch {
-                                  fail(
-                                    t(
-                                      '请检查是否已选过这段内容，或重新打开对话。',
-                                      'Check for duplicate passages or reopen this chat.',
-                                    ),
-                                  )
-                                }
-                              }}
-                            />
-                          )}
-                        </div>
-                      </>
-                    ) : evidenceBlocked ? (
-                      <button className="rc-warn" data-ui="review-evidence" onClick={() => journalView()}>
-                        {t('记录依据已变化，前往复核', 'Review changed evidence')}
-                        <ArrowRight size={15} />
-                      </button>
-                    ) : (
-                      <p className="rc-warn">{t('请先确认上游成果', 'Approve the inputs first.')}</p>
-                    )}
-                    {n.kind === 'brief' && (
-                      <small>
-                        {t(
-                          '修改简报会更新下游目标。模板保留原始目标和节点配置，分享前请检查。',
-                          'Updating the brief changes downstream scope. Review the original goal and card settings before sharing a template.',
-                        )}
-                      </small>
-                    )}
-                    <div className="rc-writing">
-                      <div className="rc-draft-line">
-                        <label htmlFor={'rc-copy-' + p.key}>
-                          {n.kind === 'brief'
-                            ? t('目标与约定', 'Scope and decisions')
-                            : t('成果与决策依据', 'Result and rationale')}
-                        </label>
-                        {p.revisionUndo?.[n.id] && (
-                          <button data-ui="revision-undo" onClick={() => persistBoard(undoRevision(p, n.id))}>
-                            <Undo2 size={14} />
-                            {t('撤回', 'Undo')}
-                          </button>
-                        )}
-                        {ready && text.trim() && (
-                          <button
-                            data-ui="revise"
-                            onClick={() => {
-                              pending.current++
-                              setRevising(true)
-                            }}
-                          >
-                            <PenLine size={14} />
-                            {pendingRevision(p, n.id) ? t('查看修订', 'Review') : t('修订', 'Revise')}
-                          </button>
-                        )}
-                      </div>
-                      <textarea
-                        key={count(p, n.id)}
-                        id={'rc-copy-' + p.key}
-                        data-ui="copy"
-                        rows={6}
-                        maxLength={12000}
-                        value={text}
-                        placeholder={t('在此填写或粘贴对话成果…', 'Write or paste the result here…')}
-                        onChange={(e) => update(saveDraft(p, n.id, e.currentTarget.value))}
-                      />
-                    </div>
-                    {cap && !!rules(cap, t).length && (
-                      <div
-                        role="status"
-                        className="rc-validation"
-                        data-result={!text.trim() ? 'idle' : issues.length ? 'fail' : 'pass'}
-                        data-ui="checks"
-                      >
-                        <b>
-                          {!text.trim()
-                            ? t('待填写', 'Awaiting draft')
-                            : issues.length
-                              ? t('验收未通过 · ' + issues.length + ' 项', 'Failed checks · ' + issues.length)
-                              : t('格式检查通过', 'Format checks passed')}
-                        </b>
-                        {!!text.trim() && issues.map((issue) => <span key={issue}>{issue}</span>)}
-                      </div>
-                    )}
-                    <div className="rc-actions rc-minor">
-                      {states[n.id] === 'approved' && (
-                        <button data-ui="decide-from" onClick={() => journalView(n.id)}>
-                          {t('据此决策', 'Record decision')}
-                        </button>
-                      )}
-                      {n.kind !== 'result' && (
-                        <button data-ui="preview-impact" onClick={() => traceView(n.id)}>
-                          <Route size={14} />
-                          {t('预览影响', 'Preview impact')}
-                        </button>
-                      )}
-                    </div>
-                    {count(p, n.id) > 0 && (
-                      <details open={!!version || undefined}>
-                        <summary data-ui="versions">
-                          {t('已确认版本', 'Approved versions')} · {count(p, n.id)}
-                        </summary>
-                        {p.log[n.id]
-                          .map((v, i) => (
-                            <div
-                              key={i}
-                              data-version={i + 1}
-                              className={version === i + 1 ? 'rc-highlight' : ''}
-                            >
-                              <b>
-                                v{i + 1} · {v.spec.title}
-                              </b>
-                              {v.capability && (
-                                <CapabilityLine
-                                  c={v.capability}
-                                  cards={v.spec.depends.map((d, j) => p.log[d][v.inputs[j] - 1].spec)}
-                                  t={t}
-                                  history
-                                />
-                              )}
-                              <pre>{v.text}</pre>
-                              {v.origins?.map((origin, j) => (
-                                <Source key={j} origin={origin} bridge={bridge} zh={zh} />
-                              ))}
-                              {!!v.refs?.length && (
-                                <details>
-                                  <summary>
-                                    {t('当时的记录', 'Notes at approval')} · {v.refs.length}
-                                  </summary>
-                                  {v.refs.map((id) => (
-                                    <RecordLine key={id} t={t} note={p.records.find((x) => x.id === id)!} />
-                                  ))}
-                                </details>
-                              )}
-                              <small>
-                                {v.spec.depends
-                                  .map((d, j) => p.log[d][v.inputs[j] - 1].spec.title + ' v' + v.inputs[j])
-                                  .join(' · ')}
-                              </small>
-                            </div>
-                          ))
-                          .reverse()}
-                      </details>
-                    )}
-                    {earlier && ready && states[n.id] !== 'approved' && (
-                      <label className="rc-consent">
-                        <input
-                          type="checkbox"
-                          data-ui="recheck"
-                          checked={reviewed}
-                          onChange={(e) => ack(e.target.checked)}
-                        />
-                        {t(
-                          '摘录来自较早的输入。我已按最新条件核对。',
-                          'I checked earlier excerpts against the current inputs.',
-                        )}
-                      </label>
-                    )}
-                  </div>
-                  <button
-                    className="rc-primary"
-                    data-ui="approve"
-                    disabled={
-                      !ready ||
-                      issues.length > 0 ||
-                      states[n.id] === 'approved' ||
-                      !text.trim() ||
-                      (!!earlier && !reviewed)
-                    }
-                    onClick={() => {
-                      update(mark(p, n.id, text, reviewed))
-                      close()
-                    }}
-                  >
-                    <Check size={16} />
-                    {states[n.id] === 'approved' ? t('已确认', 'Approved') : t('确认这版', 'Approve version')}
-                  </button>
-                </>
-              )}
-            </aside>
+            <NodePanel
+              p={p}
+              n={n}
+              states={states}
+              zh={zh}
+              t={t}
+              bridge={bridge}
+              space={space}
+              workspace={workspace}
+              busy={busy}
+              editing={editing}
+              setEditing={edit}
+              version={version}
+              reveal={reveal}
+              hasTrail={!!trail.length}
+              goBack={goBack}
+              dismissNode={dismissNode}
+              follow={follow}
+              reviewed={reviewed}
+              ack={ack}
+              collectIntent={collectIntent}
+              clearCollectIntent={() => setCollectIntent(undefined)}
+              onChangeCard={change}
+              onRemoveCard={handleRemoveCard}
+              onCompose={compose}
+              onStartRevision={() => {
+                pending.current++
+                setRevising(true)
+              }}
+              onCapture={(id) => {
+                close()
+                openJournal({ capture: id })
+              }}
+              onJournalView={journalView}
+              onTraceView={traceView}
+              onUpdate={update}
+              onFlushDraft={flushDraft}
+              onPersistBoard={persistBoard}
+              onApproved={(nextBoard, id) => {
+                close()
+                const followUp = afterApproval(nextBoard, id)
+                if (followUp) select(followUp)
+              }}
+              onFail={fail}
+            />
           )
         )}
       </div>
@@ -1125,13 +1235,15 @@ export default function App({ bridge }: { bridge?: Bridge }) {
           role="dialog"
           aria-modal="true"
           aria-label={
-            pickChat
-              ? t('总 Agent', 'Project lead')
-              : popover === 'new'
-                ? t('新项目', 'New project')
-                : popover === 'menu'
-                  ? t('更多', 'More')
-                  : t('总 Agent 编排', 'Plan with project lead')
+            popover === 'changes'
+              ? t('带给总 Agent', 'Brief lead')
+              : pickChat
+                ? t('总 Agent', 'Project lead')
+                : popover === 'new'
+                  ? t('新项目', 'New project')
+                  : popover === 'menu'
+                    ? t('更多', 'More')
+                    : t('总 Agent 编排', 'Plan with project lead')
           }
           onKeyDown={(e) => {
             if (e.key !== 'Tab') return
@@ -1154,12 +1266,26 @@ export default function App({ bridge }: { bridge?: Bridge }) {
           className={'rc-overlay ' + (popover === 'menu' || pickChat ? 'rc-clear' : '')}
           onMouseDown={(e) => {
             if (e.target !== e.currentTarget) return
+            if (popover === 'changes') return dismissChanges()
             const dismiss = e.currentTarget.querySelector<HTMLButtonElement>('[data-ui="plan-close"]')
             if (dismiss) dismiss.click()
             else pop(undefined)
           }}
         >
-          {pickChat ? (
+          {popover === 'changes' ? (
+            <ChangeBrief
+              p={p}
+              zh={zh}
+              {...edge}
+              spaces={spaces}
+              space={space}
+              choose={selectWorkspace}
+              busy={busy}
+              close={dismissChanges}
+              send={bridge ? prepareChange : undefined}
+              storageCurrent={storageCurrent}
+            />
+          ) : pickChat ? (
             <nav data-ui="lead-workspace" className="rc-chat-spaces">
               <small>
                 {popover === 'replace'
@@ -1193,6 +1319,17 @@ export default function App({ bridge }: { bridge?: Bridge }) {
               >
                 <FileJson size={16} />
                 {t('导出模板（含目标与任务）', 'Export template with goal and tasks')}
+              </button>
+              <button
+                data-ui="export-deliverable"
+                disabled={!complete}
+                onClick={() => {
+                  deliverDeliverable()
+                  pop(undefined)
+                }}
+              >
+                <Download size={16} />
+                {t('仅导出交付稿', 'Export deliverable only')}
               </button>
               <button
                 disabled={!complete}
@@ -1229,7 +1366,6 @@ export default function App({ bridge }: { bridge?: Bridge }) {
                     onClick={() => {
                       close()
                       history([])
-                      choose('')
                       set({
                         ...shelf,
                         boards: rest.length ? rest : [start(planGoal(examples[0][zh ? 0 : 1]))],
@@ -1333,11 +1469,19 @@ export default function App({ bridge }: { bridge?: Bridge }) {
       )}
       {(memory || error) && (
         <div className="rc-toast" role="status">
-          {error ||
-            t(
-              '存储不可用或已被其他窗口修改，本页更改尚未保存。',
-              'Storage unavailable or changed elsewhere. Edits are unsaved.',
-            )}
+          <span>
+            {error ||
+              t(
+                '存储不可用或已被其他窗口修改，本页更改尚未保存。',
+                'Storage unavailable or changed elsewhere. Edits are unsaved.',
+              )}
+          </span>
+          {memory && !error && (
+            <button type="button" data-ui="reload-storage" onClick={reloadStorage}>
+              <RefreshCw size={13} />
+              {t('重新读取', 'Reload')}
+            </button>
+          )}
         </div>
       )}
     </section>

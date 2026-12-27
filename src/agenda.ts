@@ -78,7 +78,7 @@ export function agenda(p: Board): Agenda {
   const edges = changedInputs(p)
   const trace = impact(p.plan, state, undefined, edges)
   const notes = activeRecords(p).filter((n) => n.targets.length)
-  const outdated = new Set(notes.filter((n) => recordNeedsReview(p, n)))
+  const outdated = new Set(notes.filter((n) => recordNeedsReview(p, n, state)))
   const issues: Issue[] = []
   const items = p.plan.cards.map(({ id, depends }): Item => {
     const last = current(p, id)

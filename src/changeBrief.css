@@ -1,0 +1,56 @@
+@scope (.rc-shell) {
+  .rc-change {
+    display: grid;
+    gap: 12px;
+    width: min(500px, 94%);
+    min-width: 0;
+    max-height: 94%;
+    overflow: auto;
+    overscroll-behavior: contain;
+    background: var(--paper);
+    border: 1px solid var(--line);
+    border-radius: 18px;
+    box-shadow: var(--shade);
+    padding: 17px 20px 18px;
+    animation: rc-up 0.18s ease-out;
+  }
+  .rc-change pre {
+    margin: 0;
+    min-width: 0;
+    min-height: 96px;
+    user-select: text;
+    padding: 14px;
+    line-height: 1.7;
+    scrollbar-width: thin;
+  }
+  .rc-change label {
+    display: flex;
+    min-width: 0;
+    gap: 8px;
+    align-items: center;
+    font-size: 13px;
+    cursor: pointer;
+    overflow-wrap: anywhere;
+  }
+  .rc-change input {
+    flex: none;
+    accent-color: var(--accent);
+    cursor: inherit;
+  }
+  .rc-change-actions {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+    gap: 6px;
+    border-top: 1px solid var(--line);
+    padding-top: 12px;
+  }
+  .rc-change-actions small {
+    flex: 1 0 128px;
+    font-size: 12px;
+  }
+  .rc-change-actions small:empty {
+    display: none;
+  }
+}

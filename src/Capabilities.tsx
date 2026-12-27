@@ -22,9 +22,11 @@ export function readCapability(data: FormData, card: Card, brief: string) {
       .split(/\r?\n/)
       .map((s) => s.trim())
       .filter(Boolean)
+  const native = data.has('native-agent')
   return capability(
     {
-      calculator: data.has('calc'),
+      calculator: !native && data.has('calc'),
+      ...(native ? { native: true } : {}),
       goal: card.kind === 'brief' || data.has('include-goal'),
       skills: data.getAll('method'),
       inputs: data.getAll('input'),
@@ -40,7 +42,7 @@ export function readCapability(data: FormData, card: Card, brief: string) {
 }
 function summary(c: Capability, t: Translate) {
   return [
-    c.calculator ? t('计算器', 'Calculator') : t('纯文本', 'Text only'),
+    c.native ? t('DSH 原生 Agent', 'DSH Native Agent') : c.calculator ? t('计算器', 'Calculator') : t('纯文本', 'Text only'),
     c.skills.length ? c.skills.length + ' Skill' : '',
     rules(c, t).length ? t('自动验收', 'Checks') : '',
   ]
@@ -51,6 +53,8 @@ type Props = { card: Card; cards: Card[]; value?: Capability; t: Translate }
 export function CapabilityFields({ card, cards, value, t }: Props) {
   const brief = cards.find((n) => n.kind === 'brief')!.id
   const c = value ?? defaults(card, brief)
+  const [calcOn, setCalcOn] = React.useState(c.calculator)
+  const [nativeOn, setNativeOn] = React.useState(c.native === true)
   return (
     <details className="rc-abilities" data-ui="capabilities">
       <summary>
@@ -59,15 +63,45 @@ export function CapabilityFields({ card, cards, value, t }: Props) {
       </summary>
       <div>
         <fieldset>
-          <legend>{t('工具', 'Tools')}</legend>
+          <legend>{t('工具与执行模式', 'Tools & execution mode')}</legend>
           <label>
-            <input type="checkbox" name="calc" data-ui="calc" defaultChecked={c.calculator} />
+            <input
+              type="checkbox"
+              name="calc"
+              data-ui="calc"
+              checked={calcOn}
+              onChange={(e) => {
+                setCalcOn(e.target.checked)
+                if (e.target.checked) setNativeOn(false)
+              }}
+            />
             {t('允许四则计算', 'Allow arithmetic')}
+          </label>
+          <label>
+            <input
+              type="checkbox"
+              name="native-agent"
+              data-ui="native-agent"
+              checked={nativeOn}
+              onChange={(e) => {
+                setNativeOn(e.target.checked)
+                if (e.target.checked) setCalcOn(false)
+              }}
+            />
+            <span>
+              {t('开放 DSH 原生工作区 Agent', 'Use DSH native workspace Agent')}
+              <small>
+                {t(
+                  '使用工作区默认 Agent 与已授权工具（读文件/检索等），不走纯文本沙箱。',
+                  'Uses the workspace default Agent and its authorized tools instead of text-only mode.',
+                )}
+              </small>
+            </span>
           </label>
           <small>
             {t(
-              '默认纯文本。仅对新建 DSH 对话生效，旧对话保留原权限。',
-              'Text by default. Only new DSH chats use these permissions. Existing chats retain theirs.',
+              '默认纯文本。仅对新建 DSH 对话生效，旧对话保留原权限，且不随模板导出。',
+              'Text by default. Applies to new DSH chats only; excluded from exported templates.',
             )}
           </small>
         </fieldset>

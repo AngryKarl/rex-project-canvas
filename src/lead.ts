@@ -1,4 +1,5 @@
 import { agenda } from './agenda.ts'
+import { leadScope } from './changeBrief.ts'
 import {
   assigned,
   activeRecords,
@@ -9,6 +10,7 @@ import {
   downstream,
   recordNeedsReview,
   revise,
+  statuses,
   type Board,
 } from './flow.ts'
 import { parse, restoreLead, type Change, type Action } from './proposal.ts'
@@ -52,9 +54,10 @@ export function bindLead(p: Board, session: string, detailed: boolean): Board {
 }
 export function leadPrompt(p: Board, detailed: boolean, zh: boolean) {
   const { goal, items, issues, done, total } = agenda(p)
+  const states = statuses(p)
   const decisions = activeRecords(p)
     .map((n) => ({ ...n, targets: n.targets.filter((id) => assigned(p, id).includes(n)) }))
-    .filter((n) => n.kind === 'decision' && n.targets.length && !recordNeedsReview(p, n))
+    .filter((n) => n.kind === 'decision' && n.targets.length && !recordNeedsReview(p, n, states))
   const project = {
     goal,
     done,
@@ -119,7 +122,7 @@ export function applyProposal(p: Board, suggestion: Proposal): Board {
 }
 
 export function bindLeadChat(p: Board, session: string): Board {
-  return loadBoard({ ...p, leadChat: { session } })
+  return loadBoard({ ...p, leadChat: { session, scope: leadScope(p) } })
 }
 
 function label(p: Board, value: string, fallback: string) {

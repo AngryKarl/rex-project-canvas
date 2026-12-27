@@ -1,0 +1,127 @@
+@scope (.rc-shell) {
+  .rc-handoff {
+    container-type: inline-size;
+  }
+  .rc-handoff .rc-transfer-info:has([data-ui='handoff-lead']) {
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+  }
+  .rc-handoff .rc-transfer-info:has([data-ui='handoff-lead']) > span {
+    white-space: normal;
+  }
+  .rc-handoff-switch {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    margin: 9px -5px 0;
+  }
+  .rc-handoff-switch button,
+  .rc-handoff [data-ui='handoff-lead'] {
+    min-height: 30px;
+    padding: 4px 9px;
+  }
+  .rc-handoff-switch i {
+    width: 6px;
+    height: 6px;
+    background: color-mix(in srgb, #bf761e 68%, var(--ink));
+    border-radius: 50%;
+  }
+  .rc-handoff [data-ui='handoff-lead'] {
+    margin-left: auto;
+    flex-shrink: 0;
+    color: var(--accent);
+  }
+  .rc-handoff-body {
+    margin-top: 8px;
+    border-top: 1px solid var(--line);
+    height: 109px;
+    overflow: auto;
+    overscroll-behavior: contain;
+    padding-top: 5px;
+    animation: rc-fade 0.14s ease-out;
+  }
+  .rc-handoff-body .rc-transfer-copies {
+    height: 100%;
+    grid-auto-rows: minmax(0, 1fr);
+    margin-top: 0;
+    border: 0;
+    padding-top: 4px;
+  }
+  .rc-handoff-body .rc-transfer-copies > div {
+    display: flex;
+    flex-direction: column;
+  }
+  .rc-handoff-body .rc-transfer-copies p {
+    max-height: none;
+    font-size: 13px;
+    outline-offset: -2px;
+  }
+  .rc-transfer-copies [data-ui='handoff-clip'],
+  .rc-transfer-copies [data-ui='handoff-approved'] {
+    min-height: 22px;
+    padding: 0 5px;
+    gap: 1px;
+    color: var(--accent);
+    font-size: 12px;
+  }
+  .rc-handoff-row,
+  .rc-handoff-empty {
+    width: 100%;
+    text-align: left;
+    padding: 6px;
+    outline-offset: -2px;
+  }
+  .rc-handoff-empty {
+    height: 100%;
+    white-space: normal;
+    color: var(--muted);
+  }
+  .rc-handoff-row {
+    justify-content: space-between;
+  }
+  .rc-handoff-row > span,
+  .rc-handoff-row small {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .rc-handoff-row small {
+    font-size: 12px;
+    color: var(--muted);
+  }
+  .rc-handoff-row svg {
+    flex-shrink: 0;
+    color: var(--accent);
+  }
+  .rc-handoff-row b {
+    margin-left: 6px;
+    color: color-mix(in srgb, #bf761e 68%, var(--ink));
+  }
+  @container (max-width: 410px) {
+    .rc-handoff-body {
+      height: 148px;
+    }
+    .rc-handoff-body .rc-transfer-copies {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 6px;
+    }
+    .rc-handoff-body .rc-transfer-copies div + div {
+      border-left: 0;
+      padding-left: 0;
+    }
+    .rc-handoff [data-ui='handoff-lead'] span {
+      display: none;
+    }
+    .rc-handoff-switch button {
+      padding-inline: 6px;
+    }
+    .rc-handoff .rc-transfer-info:has([data-ui='handoff-lead']) {
+      grid-template-columns: 1fr auto;
+      row-gap: 0;
+    }
+    .rc-handoff .rc-transfer-info [data-ui='handoff-lead'] {
+      grid-column: 2;
+      grid-row: 1 / span 2;
+    }
+  }
+}

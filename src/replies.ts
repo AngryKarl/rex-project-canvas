@@ -1,4 +1,4 @@
-import { assertPreset, type SessionProjection } from './preset.ts'
+import { assertPreset, type AgentMode, type SessionProjection } from './preset.ts'
 export type Reply = { id: string; text: string }
 
 type Session = {
@@ -81,13 +81,13 @@ export async function readReplies(
   host: ReplySource,
   id: string,
   latestOnly = false,
-  calculator?: boolean,
+  mode?: AgentMode | boolean,
 ): Promise<Reply[]> {
   if (!id.trim()) throw Error('Missing session')
   return host.sessions.using(id, { source: 'controllerOperation' }, async (ref) => {
     const binding = await ref.ready
     if (binding.sessionId !== id || binding.session.sessionId !== id) throw Error('Session changed')
-    if (calculator !== undefined) assertPreset(binding.session, calculator)
+    if (mode !== undefined) assertPreset(binding.session, mode)
     const state = binding.session.getSnapshot()
     if (state.sessionId !== id || state.openState !== 'open' || state.removed)
       throw Error('Session unavailable')
