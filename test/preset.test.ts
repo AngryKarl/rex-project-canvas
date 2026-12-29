@@ -55,6 +55,7 @@ function fixture(calculator?: boolean) {
   let created: ((event: { agent: Agent }) => void) | undefined
   let selected: ((sessionId: string, preset: string | undefined) => void) | undefined
   let check!: Guard
+  let root: any
   const filters: unknown[] = []
   const ctx = {
     on(event: string, listener: (...args: any[]) => void) {
@@ -68,6 +69,10 @@ function fixture(calculator?: boolean) {
         filters.push(filter)
         return dispose
       },
+      setRoot(registry: any) {
+        root = registry
+        return dispose
+      },
       guard(rule: Guard) {
         check = rule
         return dispose
@@ -76,7 +81,7 @@ function fixture(calculator?: boolean) {
   } as unknown as Context
   apply(ctx, { calculator })
   assert.deepEqual(filters, [{ allow: [] }])
-  return { created, selected, check }
+  return { created, selected, check, root }
 }
 
 function scope(sessionId: string) {
@@ -114,10 +119,15 @@ function scope(sessionId: string) {
 
 test('text preset denies everything and never registers a calculator', () => {
   for (const flag of [undefined, false, 'true' as unknown as boolean]) {
-    const { created, check } = fixture(flag)
+    const { created, check, root } = fixture(flag)
     assert.equal(created, undefined)
     assert.match(check({ name: 'rex_calculate' })!, /disabled/)
     assert.match(check({ name: 'other' })!, /disabled/)
+    // Root registry hides even agent-own tools such as cua_run_code in DSH 0.4+
+    const cuaTool = { name: 'cua_run_code' }
+    root.include({ get: () => cuaTool, getAll: () => [cuaTool] })
+    assert.equal(root.get('cua_run_code', {}), undefined)
+    assert.deepEqual(root.getAll({}), [])
   }
   const stop = () => {
     throw Error('Unscoped')
@@ -130,7 +140,7 @@ test('text preset denies everything and never registers a calculator', () => {
 })
 
 test('allow only the registered definition on the exact agent and dispose on preset switch', () => {
-  const { created, selected, check } = fixture(true)
+  const { created, selected, check, root } = fixture(true)
   const first = scope('s-1'),
     second = scope('s-2'),
     external = scope('s-ext')
@@ -138,6 +148,15 @@ test('allow only the registered definition on the exact agent and dispose on pre
   for (const { agent } of [first, second, external]) created!({ agent })
   assert.equal(external.tool(), undefined)
   const calcDef = first.tool()
+  // Calculator root exposes only exact calculatorTool and suppresses cua_run_code / shadows
+  const cuaTool = { name: 'cua_run_code' }
+  root.include({
+    get: (name: string) => (name === 'rex_calculate' ? calcDef : name === 'cua_run_code' ? cuaTool : undefined),
+    getAll: () => [calcDef, cuaTool],
+  })
+  assert.equal(root.get('cua_run_code', first.agent), undefined)
+  assert.equal(root.get('rex_calculate', first.agent), calcDef)
+  assert.deepEqual(root.getAll(first.agent), [calcDef])
   const call = { name: 'rex_calculate', agent: first.agent, definition: calcDef }
   assert.equal(check(call), undefined)
   assert.equal(check({ ...call, agent: second.agent }), undefined)

@@ -4,7 +4,7 @@
 
 An independent community plugin for DeepSeek Harness (DSH). Chat with your project lead in DSH, turn a goal into connected tasks and see which decisions to revisit when something changes. [English guide](#english-guide)
 
-**公开版 0.14.1**　[下载离线体验页](https://github.com/AngryKarl/rex-project-canvas/releases/download/v0.14.1/try.html) · [下载 DSH 插件](https://github.com/AngryKarl/rex-project-canvas/releases/download/v0.14.1/rex-project-canvas-0.14.1.tgz) · [校验文件](https://github.com/AngryKarl/rex-project-canvas/releases/download/v0.14.1/SHA256SUMS) · [反馈](https://github.com/AngryKarl/rex-project-canvas/issues)
+**公开版 0.14.2**　[下载离线体验页](https://github.com/AngryKarl/rex-project-canvas/releases/download/v0.14.2/try.html) · [下载 DSH 插件](https://github.com/AngryKarl/rex-project-canvas/releases/download/v0.14.2/rex-project-canvas-0.14.2.tgz) · [校验文件](https://github.com/AngryKarl/rex-project-canvas/releases/download/v0.14.2/SHA256SUMS) · [反馈](https://github.com/AngryKarl/rex-project-canvas/issues)
 
 **30 秒演示** · [下载 MP4](https://github.com/AngryKarl/rex-project-canvas/releases/download/v0.10.1/rex-project-canvas-30s.mp4) · 1080p 60 fps · 5.3 MB　使用隔离的 DSH 原生界面、虚构项目和模拟回复剪辑。
 
@@ -19,9 +19,9 @@ https://github.com/user-attachments/assets/9d3ed9da-ac45-4f52-9124-f3ba50e96bb4
 
 [Download the 30-second demo](https://github.com/AngryKarl/rex-project-canvas/releases/download/v0.10.1/rex-project-canvas-30s.mp4). Edited from a sandboxed DSH session with a fictional project and scripted replies.
 
-## 0.14.1 新能力与跨 Agent 交接
+## 0.14.2 新能力与跨 Agent 交接
 
-0.14.1 面向 **DeepSeek Harness `0.3.0-rc.2` 及 `0.4.x`**（`engines.dsh: ">=0.3.0-rc.2 <0.5.0"`），对齐 DSH `0.4.0-rc.1` 工具守卫与冷会话读取契约，并强化画布与 DSH 原生对话之间的双向联动与自由编排能力：
+0.14.2 面向 **DeepSeek Harness `0.3.0-rc.2` 及 `0.4.x`**（`engines.dsh: ">=0.3.0-rc.2 <0.5.0"`），已在真实 macOS DSH `0.4.0-rc.1` 隔离环境中完成端到端实测：通过 `ctx.tools.setRoot` 彻底隔离 DSH 0.4+ 的 `cua_run_code` 等 Agent 自有工具，对齐工具守卫与冷会话读取契约，并强化画布与 DSH 原生对话之间的双向联动与自由编排能力：
 
 - **画布实时状态联动**：通过 DSH 原生会话状态流（`useSessionStatus`），未确认卡片顶栏实时显示「运行中 / 等待确认 / 新回复 / 异常」徽章，单击卡片后的单按钮浮条同步切换为「查看运行中对话 / 前往对话确认 / 收取新回复」。
 - **原生对话 Session 面板一键返回**：在 DSH 原生对话右侧 Session 面板中，REX 关联会话（任务节点、修订、总 Agent、评审、编排）自动展示所属项目、节点角色与验收标准，并提供 **「返回 REX 画布」** 一键直达原项目节点；非 REX 对话自动隐藏、零打扰。
@@ -147,13 +147,13 @@ https://github.com/user-attachments/assets/9d3ed9da-ac45-4f52-9124-f3ba50e96bb4
 
 ## 在 DSH 中使用
 
-**非官方插件，由社区独立开发维护。** 本版适配 DeepSeek Harness **`0.3.0-rc.2` 及 `0.4.x`**（`engines.dsh: ">=0.3.0-rc.2 <0.5.0"`），已在 macOS 隔离的 DSH `0.3.0-rc.2` 环境中完成端到端实测验证。建议先在体验页熟悉流程。
+**非官方插件，由社区独立开发维护。** 本版适配 DeepSeek Harness **`0.3.0-rc.2` 及 `0.4.x`**（`engines.dsh: ">=0.3.0-rc.2 <0.5.0"`），已在 macOS 隔离的 DSH `0.3.0-rc.2` 与 **`0.4.0-rc.1`** 环境中均完成端到端实测验证。建议先在体验页熟悉流程。
 
 将发布页的两个附件和 SHA256SUMS 下载至同一目录。先核对摘要，再在装有 dsh 命令的终端中执行以下操作。安装命令会修改本机 desktop 配置。
 
 ~~~sh
 shasum -a 256 -c SHA256SUMS
-dsh plugin --profile desktop add "file:$PWD/rex-project-canvas-0.14.1.tgz" --offline --ignore-scripts
+dsh plugin --profile desktop add "file:$PWD/rex-project-canvas-0.14.2.tgz" --offline --ignore-scripts
 ~~~
 
 按宿主提示启用更新。在侧栏打开 **REX Canvas**，确认简报，在可开始的卡片中检查「任务预览」和目标工作区。点击「新建 DSH 草稿」，画布会打开一个原生会话，填入任务、交付要求、检查标准以及允许传入的目标、记录和已确认的上游内容。
@@ -184,7 +184,7 @@ dsh plugin --profile desktop remove @rex/project-canvas
 
 ## English guide
 
-**What's new in 0.14.1.** Compatible with DeepSeek Harness **`0.3.0-rc.2` and `0.4.x`** (`engines.dsh: ">=0.3.0-rc.2 <0.5.0"`), aligned with the DSH `0.4.0-rc.1` tool guard, preset-switch cleanup, host-independent calculator tool, and cold-session conversation facet retention. Live DSH session status (`running`, `waiting-user`, `unread`, `failed`) appears directly on active canvas cards and adapts the contextual single-action pill. Inside any REX-linked DSH native chat, the Session Panel shows the card's project, role, deliverable and review criteria with a one-click **Return to REX Canvas** button (hidden on non-REX chats). Supports flexible 3–12 card DAGs (`+ Card`, remove card, unlink dependencies), approved-result canvas previews, unified `[Project lead | Tasks]` header controls, multi-paragraph select-all with duplicate guards, deliverable-only Markdown export, and explicit opt-in native workspace Agent mode alongside the default text-only and calculator presets.
+**What's new in 0.14.2.** Live-verified on isolated macOS **DeepSeek Harness `0.4.0-rc.1`** and `0.3.0-rc.2` (`engines.dsh: ">=0.3.0-rc.2 <0.5.0"`). Installs a scoped root tool registry via `ctx.tools.setRoot` so DSH 0.4+ agent-scoped tools (such as `cua_run_code`) are completely excluded from `rex-canvas` and `rex-canvas-calc`, alongside preset-switch cleanup, host-independent `rex_calculate`, and cold-session conversation facet retention. Live DSH session status (`running`, `waiting-user`, `unread`, `failed`) appears directly on active canvas cards and adapts the contextual single-action pill. Inside any REX-linked DSH native chat, the Session Panel shows the card's project, role, deliverable and review criteria with a one-click **Return to REX Canvas** button (hidden on non-REX chats). Supports flexible 3–12 card DAGs (`+ Card`, remove card, unlink dependencies), approved-result canvas previews, unified `[Project lead | Tasks]` header controls, multi-paragraph select-all with duplicate guards, deliverable-only Markdown export, and explicit opt-in native workspace Agent mode alongside the default text-only and calculator presets.
 
 **Handoffs.** Choose any ready branch from the bottom bar. Click a card and use left/right to follow its links or up/down to switch branches. Enter opens, Esc returns, and Shift with arrows moves cards. Use two fingers to pan and pinch to zoom. Select a connector to compare versions, view results and check the assigned memories for this handoff. Follow **Chat source** to the exact approval. Dependency-only links carry no text. Escape restores the previous view.
 
@@ -200,12 +200,12 @@ dsh plugin --profile desktop remove @rex/project-canvas
 
 Open a card and choose **Settings → Agent capabilities**. Combine up to four built-in prompt methods, narrow the goal, direct inputs and journal scope, and set a length limit, standalone headings, required phrases or excluded phrases. Approval and export require passing the configured checks. People still verify the facts. Enabling arithmetic selects **REX Canvas Calculator** for the next native draft. Existing chats retain their original permissions. Verify tool calls in the native trace. A formula in a response does not establish that the calculator ran. A changed configuration requires rechecking affected versions.
 
-Download [try.html](https://github.com/AngryKarl/rex-project-canvas/releases/download/v0.14.1/try.html) and open it locally in a recent desktop Chromium browser. Choose **More → English** if needed. The sample runs offline. The UI language switch keeps your project text intact.
+Download [try.html](https://github.com/AngryKarl/rex-project-canvas/releases/download/v0.14.2/try.html) and open it locally in a recent desktop Chromium browser. Choose **More → English** if needed. The sample runs offline. The UI language switch keeps your project text intact.
 
 1. Click **New project** and try “Plan a community podcast launch. Compare audiences, costs and distribution. Deliver a launch brief.” Local rules produce a starting graph, with a generic fallback. Edit the tasks, review criteria and dependencies.
 2. Approve the brief. In DSH, check the workspace, preview the text and choose **Draft in DSH**. You decide when to send. In the offline demo, use **Copy brief** instead.
 3. In DSH, use **Select from chat** to append only chosen paragraphs from a completed answer. You can also paste your findings. Approve each result, review the synthesis and export Markdown. Change one input and see dependent cards request a recheck. Unrelated branches stay approved.
-4. For the plugin, use the checksum and installation commands above in the directory containing the release assets. Open **REX Canvas** from the DSH sidebar. The live-verified host baseline is isolated macOS DSH `0.3.0-rc.2` with `0.4.x` API/range compatibility. Model execution and costs depend on your DSH configuration.
+4. For the plugin, use the checksum and installation commands above in the directory containing the release assets. Open **REX Canvas** from the DSH sidebar. Live-verified on isolated macOS DSH `0.4.0-rc.1` and `0.3.0-rc.2`. Model execution and costs depend on your DSH configuration.
 
 Open **Tasks** for prioritized next actions and possible decision conflicts. The local check compares distinct values with matching labels and units assigned to the same card. In DSH, preview the review prompt, choose the workspace, create a new draft and send it yourself. **Read latest suggestion** reads only the last turn of the bound review chat. An incomplete or invalid reply cannot revive an earlier proposal.
 
