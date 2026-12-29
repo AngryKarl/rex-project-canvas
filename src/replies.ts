@@ -23,7 +23,7 @@ export type ReplySource = {
   sessions: {
     using<T>(
       id: string,
-      options: { source: 'controllerOperation' },
+      options: { source: 'controllerOperation'; facets?: { conversation?: boolean } },
       read: (ref: { ready: Promise<Session> }) => Promise<T>,
     ): Promise<T>
   }
@@ -84,7 +84,10 @@ export async function readReplies(
   mode?: AgentMode | boolean,
 ): Promise<Reply[]> {
   if (!id.trim()) throw Error('Missing session')
-  return host.sessions.using(id, { source: 'controllerOperation' }, async (ref) => {
+  return host.sessions.using(
+    id,
+    { source: 'controllerOperation', facets: { conversation: true } },
+    async (ref) => {
     const binding = await ref.ready
     if (binding.sessionId !== id || binding.session.sessionId !== id) throw Error('Session changed')
     if (mode !== undefined) assertPreset(binding.session, mode)

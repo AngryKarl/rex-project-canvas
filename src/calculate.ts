@@ -78,6 +78,7 @@ export function calculate(expression: string) {
 
 export const calculatorTool = {
   name: 'rex_calculate',
+  host: 'independent' as const,
   description:
     'Evaluate decimal arithmetic using + - * / and parentheses only. Use up to 256 characters, 64 operations, 16 levels, 8 fractional digits per number, and absolute values up to 10^12. Results prefixed with ≈ are rounded to eight decimal places.',
   parameters: {

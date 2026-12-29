@@ -2,27 +2,32 @@ import { calculatorTool } from './calculate.ts'
 import { CALCULATOR_PRESET } from './preset.ts'
 
 type Agent = {
+  id?: string
+  session?: { id?: string }
+  sessionId?: string
   ctx: {
     get(name: 'agentPresets'): { composedPreset(ctx: Agent['ctx']): string | undefined } | undefined
+    effect?: (callback: () => () => void) => () => void
     tools: {
-      register(
-        tool: typeof calculatorTool,
-        options: { when: (context: { agent: Agent }) => boolean },
-      ): () => void
-      get(name: string, agent: Agent, toolSet?: unknown): unknown
+      register(tool: typeof calculatorTool): () => void
+      get(name: string, agent: Agent): unknown
     }
   }
 }
 type Context = {
   on(event: 'agent/created', receive: (event: { agent: Agent }) => void): () => void
+  on(
+    event: 'agent-preset/selected',
+    receive: (sessionId: string, agentPreset: string | undefined) => void,
+  ): () => void
   tools: {
     restrict(filter: { allow: string[] }): () => void
     guard(
       check: (call: {
         name: string
         agent?: Agent
-        parent?: symbol
-        toolSet?: unknown
+        parent?: unknown
+        definition?: unknown
       }) => string | undefined,
     ): () => void
   }
@@ -42,21 +47,35 @@ export function apply(ctx: Context, config?: { calculator?: boolean }) {
   }
   // Only allow our own implementation on the calling Agent. Block same-name
   // shadows, nested calls and registrations that survive a blank preset switch.
-  ctx.tools.guard(({ agent, name, parent, toolSet }) => {
+  ctx.tools.guard(({ agent, name, parent, definition }) => {
     if (
       agent &&
       name === calculatorTool.name &&
       parent === undefined &&
       enabled(agent) &&
-      agent.ctx.tools.get(name, agent, toolSet) === calculatorTool
+      (definition === undefined || definition === calculatorTool) &&
+      agent.ctx.tools.get(name, agent) === calculatorTool
     )
       return undefined
     return 'Only rex_calculate is available for this REX Canvas session.'
   })
+  const registrations = new Map<string, () => void>()
   ctx.on('agent/created', ({ agent }) => {
     if (!enabled(agent)) return
-    agent.ctx.tools.register(calculatorTool, {
-      when: ({ agent: caller }) => caller === agent && enabled(agent),
+    const unregister = agent.ctx.tools.register(calculatorTool)
+    const sessionId = agent.id ?? agent.session?.id ?? agent.sessionId
+    if (!sessionId) return
+    registrations.get(sessionId)?.()
+    registrations.set(sessionId, unregister)
+    agent.ctx.effect?.(() => () => {
+      if (registrations.get(sessionId) === unregister) registrations.delete(sessionId)
     })
+  })
+  ctx.on('agent-preset/selected', (sessionId, agentPreset) => {
+    if (agentPreset === CALCULATOR_PRESET) return
+    const unregister = registrations.get(sessionId)
+    if (!unregister) return
+    registrations.delete(sessionId)
+    unregister()
   })
 }

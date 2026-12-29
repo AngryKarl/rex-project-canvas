@@ -42,6 +42,7 @@ function source(rows: unknown[], turns: ReturnType<typeof completed>[], state = 
   const host: ReplySource = {
     sessions: {
       async using(id, opts, run) {
+        assert.equal(opts.facets?.conversation, true)
         calls.push(id, opts.source)
         try {
           return await run({ ready: Promise.resolve(binding) })

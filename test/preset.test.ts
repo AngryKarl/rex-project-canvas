@@ -35,48 +35,65 @@ test('only explicit opt-in selects the calculation preset and the binding must m
 })
 
 type Context = Parameters<typeof apply>[0]
-type Created = Parameters<Context['on']>[1]
-type Agent = Parameters<Created>[0]['agent']
+type Agent = {
+  id?: string
+  session?: { id?: string }
+  sessionId?: string
+  ctx: {
+    get(name: 'agentPresets'): { composedPreset(ctx: Agent['ctx']): string | undefined } | undefined
+    effect?: (callback: () => () => void) => () => void
+    tools: {
+      register(tool: unknown): () => void
+      get(name: string, agent: Agent): unknown
+    }
+  }
+}
 type Guard = Parameters<Context['tools']['guard']>[0]
-type Register = Parameters<Agent['ctx']['tools']['register']>
 const dispose = () => {}
+
 function fixture(calculator?: boolean) {
-  let created: Created | undefined
+  let created: ((event: { agent: Agent }) => void) | undefined
+  let selected: ((sessionId: string, preset: string | undefined) => void) | undefined
   let check!: Guard
   const filters: unknown[] = []
-  const ctx: Context = {
-    on(event, listener) {
-      assert.equal(event, 'agent/created')
-      created = listener
+  const ctx = {
+    on(event: string, listener: (...args: any[]) => void) {
+      if (event === 'agent/created') created = listener
+      else if (event === 'agent-preset/selected') selected = listener
+      else assert.fail('Unexpected event: ' + event)
       return dispose
     },
     tools: {
-      restrict(filter) {
+      restrict(filter: { allow: string[] }) {
         filters.push(filter)
         return dispose
       },
-      guard(rule) {
+      guard(rule: Guard) {
         check = rule
         return dispose
       },
     },
-  }
+  } as unknown as Context
   apply(ctx, { calculator })
   assert.deepEqual(filters, [{ allow: [] }])
-  return { created, check }
+  return { created, selected, check }
 }
-function scope() {
+
+function scope(sessionId: string) {
   let current = 'rex-canvas-calc'
-  let tool: Register[0] | undefined
-  let options: Register[1] | undefined
+  let tool: any
+  let unregistered = 0
   const agent: Agent = {
+    id: sessionId,
     ctx: {
       get: () => ({ composedPreset: () => current }),
       tools: {
-        register(definition, config) {
+        register(definition) {
           tool = definition
-          options = config
-          return dispose
+          return () => {
+            unregistered++
+            tool = undefined
+          }
         },
         get: () => tool,
       },
@@ -85,7 +102,7 @@ function scope() {
   return {
     agent,
     tool: () => tool,
-    options: () => options,
+    unregistered: () => unregistered,
     switchPreset: () => {
       current = 'standard'
     },
@@ -94,6 +111,7 @@ function scope() {
     },
   }
 }
+
 test('text preset denies everything and never registers a calculator', () => {
   for (const flag of [undefined, false, 'true' as unknown as boolean]) {
     const { created, check } = fixture(flag)
@@ -104,38 +122,48 @@ test('text preset denies everything and never registers a calculator', () => {
   const stop = () => {
     throw Error('Unscoped')
   }
-  assert.throws(() => apply({ tools: { restrict: stop, guard: stop }, on: stop }), /Unscoped/)
-  assert.throws(() => apply({ tools: { restrict: () => dispose, guard: stop }, on: stop }), /Unscoped/)
+  assert.throws(() => apply({ tools: { restrict: stop, guard: stop }, on: stop } as unknown as Context), /Unscoped/)
+  assert.throws(
+    () => apply({ tools: { restrict: () => dispose, guard: stop }, on: stop } as unknown as Context),
+    /Unscoped/,
+  )
 })
-test('allow only the registered definition on the exact agent, never a shadow, nested or other tool', () => {
-  const { created, check } = fixture(true)
-  const first = scope(),
-    second = scope(),
-    external = scope()
+
+test('allow only the registered definition on the exact agent and dispose on preset switch', () => {
+  const { created, selected, check } = fixture(true)
+  const first = scope('s-1'),
+    second = scope('s-2'),
+    external = scope('s-ext')
   external.switchPreset()
   for (const { agent } of [first, second, external]) created!({ agent })
   assert.equal(external.tool(), undefined)
-  const call = { name: 'rex_calculate', agent: first.agent }
+  const calcDef = first.tool()
+  const call = { name: 'rex_calculate', agent: first.agent, definition: calcDef }
   assert.equal(check(call), undefined)
   assert.equal(check({ ...call, agent: second.agent }), undefined)
   assert.ok(check({ name: 'rex_calculate' }))
   assert.ok(check({ ...call, name: 'other' }))
-  assert.ok(check({ ...call, parent: Symbol() }))
+  assert.ok(check({ ...call, parent: { token: 'nested' } }))
+  assert.ok(check({ ...call, definition: { ...calcDef } }))
   assert.ok(check({ ...call, agent: external.agent }))
-  assert.equal(first.options()!.when({ agent: first.agent }), true)
-  assert.equal(first.options()!.when({ agent: second.agent }), false)
   first.shadow()
   assert.ok(check(call))
+
+  // Switching blank calculator session to standard preset unregisters rex_calculate immediately.
   second.switchPreset()
-  assert.equal(second.options()!.when({ agent: second.agent }), false)
+  selected!('s-2', 'standard')
+  assert.equal(second.unregistered(), 1)
+  assert.equal(second.tool(), undefined)
   assert.ok(check({ ...call, agent: second.agent }))
 })
-test('native calculator enforces one argument, returns JSON and renders only bounded text', async () => {
+
+test('native calculator is host-independent, enforces one argument, returns JSON and renders bounded text', async () => {
   const { created } = fixture(true)
-  const s = scope()
+  const s = scope('s-calc')
   created!({ agent: s.agent })
   const tool = s.tool()!
   assert.equal(tool.name, 'rex_calculate')
+  assert.equal(tool.host, 'independent')
   assert.equal(tool.parameters.additionalProperties, false)
   assert.deepEqual(tool.parameters.required, ['expression'])
   const args = { expression: '(18 + 12) * 2.5 - 5' }
